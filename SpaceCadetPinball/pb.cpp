@@ -2,6 +2,7 @@
 #include "selftest.h"
 #include "pb.h"
 #include "ft2_alien_rules.h"
+#include "ft2_mad_rules.h"
 #include "ft2_hero.h"
 #include "ft2_control.h"
 #include <fstream>
@@ -407,6 +408,7 @@ void pb::frame(float dtMilliSec, bool composite)
 				ft2_hero::Event(0x5f); // Full Tilt 2's notice to the rules (hero.exe 0x408c20)
 			if (!warned)
 				ft2_alien_rules::Event(0x5f); // Alien.exe 0x42cac0
+				ft2_mad_rules::Event(0x5f);   // mad.exe 0x4329d4
 			warned = true;
 		}
 		else

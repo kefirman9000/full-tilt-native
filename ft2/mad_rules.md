@@ -57,8 +57,15 @@ The port is `SpaceCadetPinball/ft2_mad.cpp`; its comments give the original func
 - End of ball (0x4300d8): potions x 50,000, experiments x 250,000, monster parts x 100,000, plus the previous
   ball's bonus again (Bonus Hold).
 
-## Not ported yet
-- The cork lights on the plunger (0x42d534), the light shows and flask animations,
-  the flask level sprites.
-- Ported since: the shoot again light, 15 s after each new ball passes plunger_oneway (0x42dab8, 0x42da48 steady
-  then flashing for 5 s, 0x42d994); music per experiment, tabd(mode + 1) (0x4304c4).
+## The one-to-one translation
+SpaceCadetPinball/ft2_mad_rules.cpp translates every function of mad\src\control.cpp (0x42c500-0x433250) with
+its address, behind FT2_DEBUG=1 FT2_MAD_FULL=1 until played through (ft2_mad.cpp stays the default meanwhile).
+Read from the exe on the way:
+- Type 1045 is TAnimLight (RTTI next to 0x411ec2): one picture lit on its own; the light sequences (0x42c644 -
+  0x42cbd8) light the bubbles, plasma, lightning, flask and mixing pictures one by one.
+- FT2 69 to a kickout (0x41d80a) lets its ball go in place onto collision group round(value): the flask kickout's
+  69 with 6 drops the ball into the flask below (flask_sink), which serves the next one from the plunger.
+- The skill shot (0x4330ac) runs before every rule (0x42d4ec); after it pays, the part's own points are skipped
+  for that hit (0x444efc).
+- 0x432d10 is the table's handler: 1011 tilt, 1014 new game, 1015 the tunes, 1017 every rule hears the new ball
+  (the plunger excepted, duplicates included), 1026 reset.

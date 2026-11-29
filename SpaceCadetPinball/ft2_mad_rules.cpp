@@ -2,7 +2,7 @@
 //
 // Conventions as ft2_hero.cpp / ft2_alien_rules.cpp: each function carries its original address, data globals keep
 // their address in their name, messages are written in Full Tilt 2 numbers through Msg() (ft2/ft1_engine.md).
-// Translated so far: 0x42c500 - 0x42f7bc (the rest follows in address order).
+// Translated: 0x42c500 - 0x433250, every function.
 
 #include "pch.h"
 #include <algorithm>
@@ -27,6 +27,7 @@
 #include "TFlagSpinner.h"
 #include "TKickout.h"
 #include "TLight.h"
+#include "TLightGroup.h"
 #include "TPinballComponent.h"
 #include "TPinballTable.h"
 #include "TRamp.h"
@@ -85,6 +86,7 @@ namespace
 		case 1023: return MessageCode::SwitchToNextPlayer;
 		case 1024: return MessageCode::PlayerChanged;
 		case 1026: return MessageCode::Reset;
+		case 69: return MessageCode::Ft2KickoutDrop; // to a kickout (mad.exe 0x41d80a)
 		default:
 			if (code < 30 || code >= 1000)
 				return static_cast<MessageCode>(code);
@@ -291,6 +293,7 @@ namespace
 		int Mode = 0;
 		int StopFlag = 0;
 		int Back = 0;
+		LightSeq(std::vector<component_tag_base*> lights, float delay) : Lights(std::move(lights)), Delay(delay) {}
 		int Count() const { return static_cast<int>(Lights.size()); }
 		void On(int i) { Msg(*Lights[i], 17, 1.0f); }
 		void Off(int i) { Msg(*Lights[i], 17, 0.0f); }
@@ -754,14 +757,14 @@ namespace
 		BubblesDown();
 	}
 
-	void SkillArm(int code); // 0x432d10
+	void TableRules(int code); // 0x432d10
 
 	void Rule_42d6f8(MessageCode code, TPinballComponent*)
 	{
 		switch (static_cast<int>(code))
 		{
 		case 1017: // a new ball
-			SkillArm(1017);
+			TableRules(1017);
 			Multiplier = 1;
 			g_44a7f0 = nullptr;
 			Msg(cork01, 17, 1.0f);
@@ -1391,9 +1394,9 @@ namespace
 	int g_445080 = 2000;   // a brain's IQ point
 	int g_445084 = 75000;
 	bool BrainTake(int place); // 0x431570: the place's next brain when better (Steal Brain)
-	void Graveyard(int place); // 0x431800
+	void ElixirPart(int element); // 0x431800: an element into the flask in Make Elixir of Life
 	bool FlaskTake(int element); // 0x431ca4
-	void Fn431280();       // 0x431280
+	void GravePartC();     // 0x431280: Raid Graveyard's next part from the element C ramp
 
 	// 0x42f118 - tower_sink: the lightning rod (50,000); Steal Brain's tower brain; in Bring Monster to Life the
 	// lightning, and the brain when it is the one; out of igor_sink
@@ -1598,7 +1601,7 @@ namespace
 				ScoreHit(caller, 130000);
 			break;
 		case 4:
-			Graveyard(1);
+			ElixirPart(1);
 			break;
 		case 1:
 		case 2:
@@ -1639,7 +1642,7 @@ namespace
 		case 1:
 			if (!St.s40)
 			{
-				Fn431280();
+				GravePartC();
 				Play(wave43);
 			}
 			ScoreHit(caller, g_445084);
@@ -1654,7 +1657,7 @@ namespace
 				ScoreHit(caller, 210000);
 			break;
 		case 4:
-			Graveyard(2);
+			ElixirPart(2);
 			break;
 		case 2:
 		case 5:
@@ -1665,4 +1668,1634 @@ namespace
 			break;
 		}
 	}
+
+	int EmitId0(TPinballComponent* comp, int textId, float seconds) // 0x401828 (style 0)
+	{
+		return ft2_floaters::EmitTextId(0, comp, textId, 0, 0, seconds);
+	}
+
+	// ---- the kickouts (0x42fa14 - 0x42fb50) ----
+	int g_445124 = 40000, g_445128 = 75000, g_445088 = 125000;
+	void GravePartD(); // 0x4311bc: Raid Graveyard's next part from the element D kickout
+
+	// 0x42fa14 - element_a_kickout: Einsteinium for the flask; the elixir's part; the extra ball when lit
+	void Rule_42fa14(MessageCode code, TPinballComponent* caller)
+	{
+		if (static_cast<int>(code) != 76)
+			return;
+		switch (St.Experiment)
+		{
+		case 0:
+			if (FlaskTake(0))
+			{
+				EmitId(element_a_kickout.GetComponent(), 3006, 2.5f); // Einsteinium
+				Play(wave69);
+			}
+			else
+				Play(wave23);
+			ScoreHit(caller, g_445124);
+			Msg(element_a_light, 7, 1.25f);
+			break;
+		case 4:
+			ElixirPart(0);
+			break;
+		case 1:
+		case 2:
+		case 3:
+		case 5:
+			Play(wave23);
+			ScoreHit(caller, g_445124);
+			break;
+		default:
+			break;
+		}
+		if (PartBusy(extra_ball_light))
+		{
+			Table()->ExtraBalls++; // +0x15d
+			Msg(extra_ball_light, 17, 0.0f);
+			EmitId(extra_ball_light.GetComponent(), 3011, 2.5f); // EXTRA BALL!!!
+			Play(wave15);
+		}
+		Msg(caller, 66, 1.25f);
+	}
+
+	// 0x42fb50 - element_d_kickout: Bat Tongue; Raid Graveyard's Head / Left Arm / Left Leg (125,000)
+	void Rule_42fb50(MessageCode code, TPinballComponent* caller)
+	{
+		if (static_cast<int>(code) != 76)
+			return;
+		switch (St.Experiment)
+		{
+		case 0:
+			if (FlaskTake(3))
+			{
+				EmitId(element_d_kickout.GetComponent(), 3009, 2.5f); // Bat Tongue
+				Play(wave69);
+			}
+			else
+				Play(wave28);
+			ScoreHit(caller, g_445128);
+			Msg(element_d_light, 7, 1.25f);
+			break;
+		case 1:
+			if (!St.s3c)
+			{
+				GravePartD();
+				Play(wave44);
+			}
+			ScoreHit(caller, g_445088);
+			break;
+		case 4:
+			ElixirPart(3);
+			break;
+		case 2:
+		case 3:
+		case 5:
+			Play(wave23);
+			ScoreHit(caller, g_445124);
+			break;
+		default:
+			break;
+		}
+		Msg(caller, 66, 1.25f);
+	}
+
+	// ---- the flask kickout (0x42fc74 - 0x42ffec): mix the elements (left flipper) or empty the flask (right) ----
+	int g_44512c = 40000, g_445130 = 50000;
+	int g_445134 = 0; // asking
+	int g_445138 = 0; // the question's floater
+	void FlaskEmpty(); // 0x431de0
+	bool FlaskFull();  // 0x4317ac
+
+	void FlaskPrompt() // 0x42fc74
+	{
+		FloaterRelease(g_445138);
+		if (g_445134)
+			g_445138 = EmitId0(flask_kickout.GetComponent(), 3013, Forever); // Mix Elements (Left Flipper) or ...
+	}
+
+	void FlaskChoice(int flipper) // 0x42fcb0: 1 mix, 2 empty
+	{
+		if (!g_445134 || (flipper != 1 && flipper != 2))
+			return;
+		if (flipper == 1)
+		{
+			Msg(flask_kickout, 69, 6.0f); // the ball falls through into the flask (collision group 6)
+			Play(wave07);
+		}
+		else
+		{
+			int count = 0;
+			for (auto f : St.Flask)
+				if (f)
+					count++;
+			FlaskEmpty();
+			ScoreHit(flask_kickout.GetComponent(), g_445130 * count);
+			Msg(flask_kickout, 66, 1.0f);
+			Play(wave03);
+		}
+		g_445134 = 0;
+		FlaskPrompt();
+	}
+
+	void FlaskCancel() // 0x42fde8
+	{
+		if (g_445134)
+		{
+			Msg(flask_kickout, 66, 1.0f);
+			g_445134 = 0;
+		}
+		FlaskPrompt();
+	}
+
+	void FlaskAuto(int, void*) // 0x42fe18: the demo mixes by itself
+	{
+		if (g_445134)
+			FlaskChoice(1);
+	}
+
+	// 0x42fe30 - flask_kickout: with something in the flask and no experiment, the question; in Make Elixir of Life
+	// with all four the elixir is mixed; else 40,000
+	void Rule_42fe30(MessageCode code, TPinballComponent* caller)
+	{
+		auto c = static_cast<int>(code);
+		if (c == 1017)
+		{
+			g_445134 = 0;
+			FlaskPrompt();
+			timer::kill(FlaskAuto);
+			return;
+		}
+		if (c != 76)
+			return;
+		switch (St.Experiment)
+		{
+		case 0:
+		case 1:
+		case 2:
+		case 3:
+		case 5:
+		{
+			bool any = St.Experiment == 0 && (St.Flask[0] || St.Flask[1] || St.Flask[2] || St.Flask[3]);
+			if (!any)
+			{
+				ScoreHit(caller, g_44512c);
+				Msg(caller, 66, 1.0f);
+				Play(wave06);
+				return;
+			}
+			g_445134 = 1;
+			FlaskPrompt();
+			if (pb::IsDemo()) // 0x44a4c8
+				timer::set(2.0f, nullptr, FlaskAuto);
+			break;
+		}
+		case 4:
+			if (FlaskFull())
+			{
+				Msg(flask_kickout, 69, 6.0f);
+				Play(wave07);
+			}
+			else
+			{
+				Msg(caller, 66, 1.0f);
+				ScoreHit(caller, 40000);
+			}
+			break;
+		default:
+			break;
+		}
+	}
+
+	int g_44513c = 2000, g_445140 = 10000;
+
+	void Rule_42ff88(MessageCode code, TPinballComponent* caller) // spinner01..03: 2,000 and the jackpot +10,000
+	{
+		auto c = static_cast<int>(code);
+		if (c == 75)
+		{
+			ScoreHit(caller, g_44513c);
+			AddJackpot(St, g_445140);
+		}
+		else if (c == 76)
+			Play(wave34);
+	}
+
+	void Rule_42ffd0(MessageCode code, TPinballComponent*) // left_flipper
+	{
+		if (static_cast<int>(code) == 1 && g_445134)
+			FlaskChoice(1);
+	}
+
+	void Rule_42ffec(MessageCode code, TPinballComponent*) // right_flipper
+	{
+		if (static_cast<int>(code) == 1 && g_445134)
+			FlaskChoice(2);
+	}
+
+	// ---- the end of a ball (0x430008 - 0x4304c4) ----
+	int g_444f28 = 0, g_444f2c = 0, g_444f30 = 0; // potions, experiments, monster parts this ball
+	int g_444f38 = 0;                             // a potion's extra ball given
+	int g_444f3c = 0;                             // shoot again
+	int g_445144 = 50000, g_445148 = 250000, g_44514c = 100000;
+	int Music[7] = {1, 2, 3, 4, 5, 6, 7}; // 0x444f00 - 0x444f18: the table's seven tunes (0x432e30)
+
+	void ExtraBallBox() // 0x430024 (0x430008 clears it): box 9
+	{
+		if (g_444f3c)
+			BoxText(9, 3036, Forever); // EXTRA BALL
+		else
+			Box(9, "", Forever);
+	}
+
+	void ShowBallCount(int left) // the engine's 0x421f24 (pbctrl): balls left, "Ball n" in box 8, game over
+	{
+		auto t = Table();
+		t->ChangeBallCount(left);
+		if (left < 1)
+			Box(8, "", Forever);
+		else
+		{
+			char text[64];
+			snprintf(text, sizeof text, Text(2042).c_str(), static_cast<long>(t->MaxBallCount + 1 - left));
+			Box(8, text, Forever);
+		}
+		if (t->CurrentPlayer + 1 == t->PlayerCount && t->BallCount == 0)
+		{
+			t->Message(MessageCode::GameOver, 0.0f);
+			if (pb::InfoTextBox)
+				pb::InfoTextBox->Display(pb::get_rc_string(Msg::STRING135), -1.0);
+			pb::chk_highscore();
+		}
+	}
+
+	void NextBall() // 0x43005c
+	{
+		auto t = Table();
+		ShowBallCount(t->BallCount - 1);
+		if (t->CurrentPlayer + 1 == t->PlayerCount && t->BallCount == 0)
+			ExperimentStart(6); // the game over tune
+		else
+		{
+			auto from = t->CurrentPlayer;
+			t->Message(MessageCode::SwitchToNextPlayer, 0.0f); // FT2 1023
+			SwitchPlayer(from, t->CurrentPlayer);
+		}
+		g_444f3c = 0;
+		ExtraBallBox();
+	}
+
+	// 0x4300d8: potions x 50,000, experiments x 250,000, monster parts x 100,000 and the held bonus; shown over the
+	// drain; the next ball holds this one's
+	void Bonus(TPinballComponent*)
+	{
+		auto t = Table();
+		int potions = g_444f28 * g_445144, experiments = g_444f2c * g_445148, parts = g_444f30 * g_44514c;
+		int total = potions + experiments + parts, held = St.Held, all = total + held;
+		std::string text;
+		char line[256];
+		auto add = [&](int id, long value)
+		{
+			snprintf(line, sizeof line, Text(id).c_str(), value);
+			text += line;
+		};
+		add(3037, potions);
+		add(3038, experiments);
+		add(3039, parts);
+		add(3040, held);
+		add(3503, all);
+		snprintf(line, sizeof line, Text(3504).c_str(), static_cast<long>(t->CurrentPlayer + 1),
+		         static_cast<long>(t->CurScore + all));
+		text += line;
+		Emit(drain.GetComponent(), text, 3.35f);
+		ScoreHit(nullptr, all);
+		g_444f28 = g_444f2c = g_444f30 = 0;
+		St.Held = total;
+	}
+
+	void DrainSound() // 0x430270
+	{
+		if (Rand() % 2 == 0)
+			Play(wave65);
+		else
+			Play(wave67);
+	}
+
+	void AllLightsOff(); // 0x432a7c
+	int g_445150 = 0;   // the next ball is the rules' own (no feed timer)
+
+	// 0x4302ac - drain: the recapture device brings it back; the ball save; the extra ball; else the bonus and the
+	// next ball
+	void Rule_4302ac(MessageCode code, TPinballComponent* caller)
+	{
+		auto c = static_cast<int>(code);
+		auto t = Table();
+		if (c == 76)
+		{
+			if (LightFlashing(ball_recapture_activated_light01))
+			{
+				Msg(ball_recapture_activated_light01, 28, 0.0f);
+				Msg(ball_recapture_activated_light02, 28, 0.0f);
+				Msg(recapture_ball_light, 17, 0.0f);
+				Play(wave33);
+				if (t->MultiballCount == 0)
+					g_445150 = 1;
+				t->MultiballCount++;
+				CopyTag();
+				Msg(ball_recapture_device, 67, 0.25f);
+				return;
+			}
+			if (t->MultiballCount == 0)
+			{
+				if (BallSaveOn())
+				{
+					g_445150 = 1;
+					Play(wave70);
+					g_444f40 = 0;
+					timer::set(1.5f, nullptr, CorkStep);
+					Msg(plunger, 1019, 0.0f);
+				}
+				else if (t->ExtraBalls)
+				{
+					ExperimentEnd(0);
+					DrainSound();
+					Bonus(caller);
+					t->ExtraBalls--;
+					if (t->LightGroup) // +0x10d
+						t->LightGroup->Message(Ft2Code(29), 0.0f);
+					RestorePlayer(St);
+					g_444f3c = 1;
+					ExtraBallBox();
+				}
+				else
+				{
+					ExperimentEnd(0);
+					DrainSound();
+					Bonus(caller);
+					AllLightsOff();
+					NextBall();
+				}
+			}
+			t->Message(MessageCode::ClearTiltLock, 0.0f); // FT2 1012
+		}
+		else if (c == 72) // the drain's timer: the next ball
+		{
+			if (!g_445150)
+			{
+				if (t->BallCount)
+					Msg(plunger, 1017, 0.96f);
+			}
+			else
+				g_445150 = 0;
+		}
+		else if (c == 1017)
+		{
+			g_445150 = 0;
+			g_444f28 = g_444f2c = g_444f30 = 0;
+		}
+	}
+
+	// ---- the experiments (0x4304c4 start, 0x430a30 end, 0x430d38 the time, 0x430e1c the next) ----
+	int g_444f1c = 0, g_444f20 = 0; // the time limit, the countdown
+	void GraveTexts();     // 0x4310a8
+	void BrainTexts();     // 0x4314f8
+	void ElixirTexts();    // 0x4316ec
+	void MonsterReset();   // 0x43194c
+	void MonsterTexts();   // 0x4318c8
+	void ExperimentTime(int, void*); // 0x430d38
+	void CountdownTick(int, void*);  // 0x430de0
+	void ExperimentChoose(); // 0x430e1c
+	int g_4450e4[4] = {};    // Steal Brain: each place's next brain
+
+	void CountdownBox() // 0x430dac: box 3
+	{
+		char text[32];
+		snprintf(text, sizeof text, "%ld", static_cast<long>(g_444f24));
+		Box(3, text, Forever);
+	}
+
+	void ExperimentStart(int experiment)
+	{
+		if (experiment < 0 || experiment > 6)
+			return;
+		St.Experiment = experiment;
+		bool timed = false;
+		float limit = 0.0f;
+		auto modeOff = [] { Msg(igor_light, 28, 0.0f); Msg(element_b_combo_light, 28, 0.0f);
+		                    Msg(element_c_combo_light, 28, 0.0f); };
+		switch (experiment)
+		{
+		case 0:
+			PlayMusic(Music[0]);
+			Msg(igor_light, 4, 0.0f);
+			break;
+		case 1: // Raid Graveyard for Parts
+			PlayMusic(Music[1]);
+			Play(wave42);
+			modeOff();
+			if (!St.s3c)
+				Msg(element_d_light, 4, 0.0f);
+			if (!St.s40)
+				Msg(element_c_combo_light, 4, 0.0f);
+			GraveTexts();
+			timed = true;
+			limit = 40.0f;
+			Msg(mode_light04, 27, 0.0f);
+			break;
+		case 2: // Fight Angry Mob!
+			PlayMusic(Music[2]);
+			Play(wave45);
+			modeOff();
+			MonstersDown();
+			PlasmaTargetsDown();
+			MobStart();
+			timed = true;
+			limit = 40.0f;
+			Msg(mode_light05, 27, 0.0f);
+			break;
+		case 3: // Steal Brain for Monster
+			PlayMusic(Music[3]);
+			Play(wave51);
+			modeOff();
+			Msg(mercury_combo_light, 4, 0.0f);
+			Msg(element_b_combo_light, 4, 0.0f);
+			Msg(element_c_combo_light, 4, 0.0f);
+			Msg(tower_light01, 4, 0.0f);
+			Msg(tower_light02, 4, 0.0f);
+			for (auto& i : g_4450e4)
+				i = 0;
+			St.s50 = 1;
+			BrainTexts();
+			timed = true;
+			limit = 40.0f;
+			Msg(mode_light03, 27, 0.0f);
+			break;
+		case 4: // Make Elixir of Life
+			PlayMusic(Music[4]);
+			Play(wave56);
+			modeOff();
+			Msg(element_a_light, 4, 0.0f);
+			Msg(element_b_combo_light, 4, 0.0f);
+			Msg(element_c_combo_light, 4, 0.0f);
+			Msg(element_d_light, 4, 0.0f);
+			ElixirTexts();
+			timed = true;
+			limit = 40.0f;
+			Msg(mode_light02, 27, 0.0f);
+			break;
+		case 5: // Bring Monster to Life
+			PlayMusic(Music[5]);
+			Play(wave59);
+			modeOff();
+			LifeStart();
+			Msg(monster_light01, 4, 0.0f);
+			Msg(monster_light02, 4, 0.0f);
+			Msg(monster_light03, 4, 0.0f);
+			Msg(monster_light04, 4, 0.0f);
+			Msg(monster_light05, 4, 0.0f);
+			Msg(monster_light06, 4, 0.0f);
+			Msg(monster_light07, 4, 0.0f);
+			MonsterReset();
+			MonsterTexts();
+			Msg(mode_light01, 27, 0.0f);
+			break;
+		case 6: // the game is over
+			PlayMusic(Music[6]);
+			Msg(igor_light, 28, 0.0f);
+			break;
+		default:
+			break;
+		}
+		if (!timed)
+			return;
+		KillTimer(g_444f1c);
+		g_444f1c = timer::set(limit, nullptr, ExperimentTime);
+		KillTimer(g_444f20);
+		g_444f20 = timer::set(1.0f, nullptr, CountdownTick);
+		g_444f24 = static_cast<int>(std::floor(limit));
+		CountdownBox();
+	}
+
+	void GraveFloatersOff();  // 0x43108c
+	void BrainFloatersOff();  // 0x431344
+	void ElixirFloatersOff(); // 0x4315d4
+	void MonsterFloatersOff(); // 0x4318ac
+
+	void ExperimentEnd(int success)
+	{
+		switch (St.Experiment)
+		{
+		case 0:
+			Msg(igor_light, 28, 0.0f);
+			break;
+		case 1:
+			if (!St.s3c)
+				Msg(element_d_light, 16, 0.05f);
+			if (!St.s40)
+				Msg(element_c_combo_light, 16, 0.05f);
+			GraveFloatersOff();
+			break;
+		case 2:
+			if (St.MobDone)
+				success = 1;
+			LifeStart();
+			PlasmaTargetsUp(); // 0x42e758
+			MobEnd();
+			break;
+		case 3:
+			Msg(mercury_combo_light, 28, 0.0f);
+			Msg(element_b_combo_light, 28, 0.0f);
+			Msg(element_c_combo_light, 28, 0.0f);
+			Msg(tower_light01, 28, 0.0f);
+			Msg(tower_light02, 28, 0.0f);
+			if (St.s44 > 0)
+				success = 1;
+			St.s50 = 1;
+			BrainFloatersOff();
+			break;
+		case 4:
+			Msg(element_a_light, 28, 0.0f);
+			Msg(element_b_combo_light, 28, 0.0f);
+			Msg(element_c_combo_light, 28, 0.0f);
+			Msg(element_d_light, 28, 0.0f);
+			Msg(flask_kickout_light, 28, 0.0f);
+			if (St.s54)
+				success = 1;
+			ElixirFloatersOff();
+			break;
+		case 5:
+			Msg(monster_light01, 28, 0.0f);
+			Msg(monster_light02, 28, 0.0f);
+			Msg(monster_light03, 28, 0.0f);
+			Msg(monster_light04, 28, 0.0f);
+			Msg(monster_light05, 28, 0.0f);
+			Msg(monster_light06, 28, 0.0f);
+			Msg(monster_light07, 28, 0.0f);
+			Msg(tower_light01, 28, 0.0f);
+			Msg(tower_light02, 28, 0.0f);
+			if (BrainPlace() == 2) // the monster is alive: everything starts over
+			{
+				success = 1;
+				ClearBall(St);
+				RestorePlayer(St);
+			}
+			LifeStart();
+			MonsterReset();
+			MonsterFloatersOff();
+			break;
+		default:
+			break;
+		}
+		KillTimer(g_444f1c);
+		if (g_444f20)
+		{
+			KillTimer(g_444f20);
+			g_444f24 = 0;
+		}
+		Box(3, "", Forever);
+		if (success)
+			g_444f2c++;
+		ExperimentStart(0);
+		ExperimentChoose();
+	}
+
+	void ExperimentTime(int, void*) // 0x430d38: Igor's extensions, 10 s each, else the end
+	{
+		if (g_445074)
+		{
+			KillTimer(g_444f1c);
+			g_444f1c = timer::set(static_cast<float>(g_445074) * 10.0f, nullptr, ExperimentTime);
+			g_445074 = 0;
+			return;
+		}
+		g_444f1c = 0;
+		ExperimentEnd(0);
+	}
+
+	void CountdownTick(int, void*) // 0x430de0
+	{
+		g_444f24--;
+		CountdownBox();
+		KillTimer(g_444f20);
+		if (g_444f24 > 0)
+			g_444f20 = timer::set(1.0f, nullptr, CountdownTick);
+	}
+
+	// 0x430e1c: the next experiment at random from those not done (only Bring Monster to Life once the parts, a
+	// brain and the elixir are in hand); its mode light flashes, Igor says which
+	void ExperimentChoose()
+	{
+		Msg(mode_light04, 28, 0.0f);
+		Msg(mode_light05, 28, 0.0f);
+		Msg(mode_light03, 28, 0.0f);
+		Msg(mode_light02, 28, 0.0f);
+		Msg(mode_light01, 28, 0.0f);
+		int open[5], n = 0;
+		if (St.GraveDone)
+			Msg(mode_light04, 17, 1.0f);
+		else
+			open[n++] = 1;
+		if (St.MobDone)
+			Msg(mode_light05, 17, 1.0f);
+		else
+			open[n++] = 2;
+		if (St.s44 > 0)
+			Msg(mode_light03, 17, 1.0f);
+		else
+			open[n++] = 3;
+		if (St.s54)
+			Msg(mode_light02, 17, 1.0f);
+		else
+			open[n++] = 4;
+		if (St.GraveDone && St.s44 > 0 && St.s54)
+		{
+			n = 0;
+			open[n++] = 5;
+		}
+		if (n <= 0)
+			return;
+		g_444f34 = open[Rand() % n];
+		component_tag_base* light = nullptr;
+		int textId = 0;
+		switch (g_444f34)
+		{
+		case 1: light = &mode_light04; textId = 3045; break; // Raid Graveyard for Parts
+		case 2: light = &mode_light05; textId = 3046; break; // Fight Angry Mob!
+		case 3: light = &mode_light03; textId = 3047; break; // Steal Brain for Monster
+		case 4: light = &mode_light02; textId = 3048; break; // Make Elixir of Life
+		case 5: light = &mode_light01; textId = 3049; break; // Bring Monster to Life
+		default: break;
+		}
+		if (!light)
+			return;
+		Msg(*light, 15, 0.0f);
+		FloaterRelease(g_445078);
+		g_445078 = Emit(igor_sink.GetComponent(), Text(textId), Forever);
+	}
+
+	// ---- Raid Graveyard (0x43108c - 0x431344) ----
+	int g_445154 = 0, g_445158 = 0; // the floaters naming the next parts
+	int g_44515c[6] = {3100, 3101, 3102, 3103, 3104, 3105};
+
+	void GraveFloatersOff()
+	{
+		FloaterRelease(g_445154);
+		FloaterRelease(g_445158);
+	}
+
+	void GraveTexts()
+	{
+		if (St.Experiment != 1)
+			return;
+		FloaterRelease(g_445154);
+		if (!St.s3c && St.s34 >= 0 && St.s34 <= 2)
+			g_445154 = EmitId(element_d_kickout.GetComponent(), g_44515c[St.s34], Forever);
+		FloaterRelease(g_445158);
+		if (!St.s40 && St.s38 >= 3 && St.s38 <= 5)
+			g_445158 = EmitId(element_c_ramp.GetComponent(), g_44515c[St.s38], Forever);
+	}
+
+	// 0x4311bc / 0x431280: the next part (D: 0-2, C: 3-5) found; both sets: the experiment is done
+	void GravePart(int& next, int last, int& setDone, component_tag_base& light)
+	{
+		if (next < 0 || next > 5 || St.Parts[next])
+			return;
+		St.Parts[next] = 1;
+		g_444f30++;
+		BodyLights(St);
+		if (++next > last)
+		{
+			setDone = 1;
+			Msg(light, 16, 0.05f);
+		}
+		GraveTexts();
+		if (St.s3c && St.s40)
+		{
+			St.GraveDone = 1;
+			ExperimentEnd(1);
+		}
+	}
+
+	void GravePartD() { GravePart(St.s34, 2, St.s3c, element_d_light); }
+	void GravePartC() { GravePart(St.s38, 5, St.s40, element_c_combo_light); }
+
+	// ---- Steal Brain (0x431344 - 0x4315d4) ----
+	int g_445174 = 0, g_445178 = 0, g_44517c = 0, g_445180 = 0;
+	int g_445184[4][4] = {{3200, 3201, 3202, 3203}, {3204, 3205, 3206, 3207}, {3208, 3209, 3210, 3211},
+	                      {3212, 3213, 3214, 3215}}; // the brains' names
+	int g_4451c4[4][4] = {{5, 10, 15, 20}, {35, 45, 55, 65}, {75, 85, 95, 105}, {140, 160, 180, 200}}; // their IQ
+
+	void BrainFloatersOff()
+	{
+		FloaterRelease(g_445174);
+		FloaterRelease(g_445178);
+		FloaterRelease(g_44517c);
+		FloaterRelease(g_445180);
+	}
+
+	void BrainShow() // 0x431378: box 4, the brain held
+	{
+		if (St.s44 && St.s48 >= 0 && St.s48 < 4 && St.s4c >= 0 && St.s4c < 4)
+			BoxText(4, g_445184[St.s48][St.s4c], Forever);
+		else
+			Box(4, "", Forever);
+	}
+
+	// 0x431404: a place with a better brain left names it; else its light goes out
+	void BrainPlaceText(int& floater, int place, component_tag_base& tag)
+	{
+		FloaterRelease(floater);
+		if (g_4450e4[place] <= 3 && place >= St.s48)
+		{
+			floater = EmitId(tag.GetComponent(), 3216 + place, Forever);
+			return;
+		}
+		switch (place)
+		{
+		case 0: Msg(mercury_combo_light, 28, 0.0f); break;
+		case 1: Msg(element_b_combo_light, 28, 0.0f); break;
+		case 2: Msg(element_c_combo_light, 28, 0.0f); break;
+		case 3:
+			Msg(tower_light01, 28, 0.0f);
+			Msg(tower_light02, 28, 0.0f);
+			break;
+		default: break;
+		}
+	}
+
+	void BrainTexts()
+	{
+		if (St.Experiment != 3)
+			return;
+		BrainPlaceText(g_445174, 0, mercury_ramp);
+		BrainPlaceText(g_445178, 1, element_b_ramp);
+		BrainPlaceText(g_44517c, 2, element_c_ramp);
+		BrainPlaceText(g_445180, 3, tower_sink);
+	}
+
+	bool BrainTake(int place)
+	{
+		auto next = g_4450e4[place];
+		if (next > 3)
+			return false;
+		auto iq = g_4451c4[place][next];
+		if (iq <= St.s44)
+			return false;
+		St.s44 = iq;
+		St.s48 = place;
+		St.s4c = next;
+		g_4450e4[place]++;
+		BrainTexts();
+		BrainLight(St);
+		return true;
+	}
+
+	// ---- Make Elixir of Life (0x4315d4 - 0x4318ac) ----
+	int g_445204 = 0, g_445208 = 0, g_44520c = 0, g_445210 = 0, g_445214 = 0;
+	int g_445218[4] = {3300, 3301, 3302, 3303};
+	int g_44522c[4] = {100000, 150000, 200000, 250000};
+
+	void ElixirFloatersOff()
+	{
+		FloaterRelease(g_445204);
+		FloaterRelease(g_445208);
+		FloaterRelease(g_44520c);
+		FloaterRelease(g_445210);
+		FloaterRelease(g_445214);
+	}
+
+	// 0x431610: an element not yet in the flask names it at its shot; else the shot's light goes out
+	void ElixirPlaceText(int& floater, int element, component_tag_base& tag)
+	{
+		FloaterRelease(floater);
+		if (!St.Flask[element])
+		{
+			floater = EmitId(tag.GetComponent(), g_445218[element], Forever);
+			return;
+		}
+		switch (element)
+		{
+		case 0: Msg(element_a_light, 28, 0.0f); break;
+		case 1: Msg(element_b_combo_light, 28, 0.0f); break;
+		case 2: Msg(element_c_combo_light, 28, 0.0f); break;
+		case 3: Msg(element_d_light, 28, 0.0f); break;
+		default: break;
+		}
+	}
+
+	void ElixirTexts()
+	{
+		if (St.Experiment != 4)
+			return;
+		ElixirPlaceText(g_445204, 0, element_a_kickout);
+		ElixirPlaceText(g_445208, 1, element_b_ramp);
+		ElixirPlaceText(g_44520c, 2, element_c_ramp);
+		ElixirPlaceText(g_445210, 3, element_d_kickout);
+		FloaterRelease(g_445214);
+		if (FlaskFull())
+		{
+			g_445214 = EmitId(flask_kickout.GetComponent(), 3304, Forever); // Mix Elixir of Life
+			Msg(flask_kickout_light, 4, 0.0f);
+		}
+	}
+
+	bool FlaskFull()
+	{
+		return St.Flask[0] && St.Flask[1] && St.Flask[2] && St.Flask[3];
+	}
+
+	void ElixirPart(int element)
+	{
+		if (St.Flask[element])
+			return;
+		auto level = FlaskLevel();
+		if (level < 0 || level > 3)
+			return;
+		ScoreHit(flask_sink.GetComponent(), g_44522c[level]);
+		FlaskTake(element);
+		Play(level == 3 ? wave66 : wave57);
+		ElixirTexts();
+	}
+
+	// ---- Bring Monster to Life (0x4318ac - 0x431b94) ----
+	int g_44523c = 0; // 0 assembling, 1 the brain placed (the tower lit), 2 alive
+	int g_445240 = 0, g_445244 = 0, g_445248 = 0, g_44524c = 0, g_445250 = 0;
+
+	void MonsterFloatersOff()
+	{
+		FloaterRelease(g_44524c);
+		FloaterRelease(g_445250);
+	}
+
+	void MonsterTexts()
+	{
+		if (St.Experiment != 5)
+			return;
+		MonsterFloatersOff();
+		if (g_44523c == 0)
+			g_44524c = EmitId(monster_drop04.GetComponent(), 3400, Forever); // Assemble Monster
+		else if (g_44523c == 1)
+			g_445250 = EmitId(tower_sink.GetComponent(), 3401, Forever); // Bring Monster to Life
+	}
+
+	void MonsterReset()
+	{
+		g_44523c = 0;
+		KillTimer(g_445240);
+		KillTimer(g_445244);
+		KillTimer(g_445248);
+		ChainsFirst();
+		St.s50 = 1;
+	}
+
+	int BrainPlace() // 0x4319ac: the monster's stage
+	{
+		return g_44523c;
+	}
+
+	void MonsterDone(int, void*) // 0x4319b8
+	{
+		g_445240 = 0;
+		ExperimentEnd(1);
+	}
+
+	void BodiesRun(int, void*) // 0x4319c8
+	{
+		g_445244 = 0;
+		Play(wave62);
+		SeqRun(Seq444c74, 0);
+		SeqRun(Seq444c94, 0);
+		SeqRun(Seq444cb4, 0);
+		SeqRun(Seq444cd4, 0);
+		SeqRun(Seq444cf4, 0);
+		SeqRun(Seq444d14, 0);
+	}
+
+	void MonsterLaugh(int, void*) // 0x431a38
+	{
+		g_445248 = 0;
+		Play(wave68);
+	}
+
+	void BrainFound(int stage) // 0x431a4c: 1 the monster assembled, 2 alive: the jackpot
+	{
+		if (stage - 1 != g_44523c)
+			return;
+		g_44523c = stage;
+		if (stage == 1)
+		{
+			SeqFirst(Seq444c74);
+			SeqFirst(Seq444c94);
+			SeqFirst(Seq444cb4);
+			SeqFirst(Seq444cd4);
+			SeqFirst(Seq444cf4);
+			SeqFirst(Seq444d14);
+			Msg(tower_light01, 4, 0.0f);
+			Msg(tower_light02, 4, 0.0f);
+		}
+		else if (stage == 2)
+		{
+			ScoreHit(tower_sink.GetComponent(), St.Jackpot);
+			St.Jackpot = 1000000;
+			JackpotBox(St);
+			ChainsRun();
+			Msg(tower_light01, 28, 0.0f);
+			Msg(tower_light02, 28, 0.0f);
+			g_445240 = timer::set(20.0f, nullptr, MonsterDone);
+			g_445244 = timer::set(2.0f, nullptr, BodiesRun);
+			g_445248 = timer::set(6.0f, nullptr, MonsterLaugh);
+		}
+		MonsterTexts();
+	}
+
+	// ---- the flask (0x431b94 - 0x432624) ----
+	void FlaskShow() // 0x431b94: box 5
+	{
+		std::string text = Text(3015); // Flask Contains:
+		int n = 0;
+		for (int i = 0; i < 4; i++)
+			if (St.Flask[i])
+			{
+				text += Text(3016 + i);
+				n++;
+			}
+		if (!n)
+			text += Text(3020); // Empty
+		Box(5, text, Forever);
+	}
+
+	bool FlaskTake(int element) // 0x431ca4: an element into the flask, when not in it
+	{
+		if (element < 0 || element > 3 || St.Flask[element])
+			return false;
+		St.Flask[element] = 1;
+		FlaskLights(St);
+		return true;
+	}
+
+	void FlaskEmpty()
+	{
+		for (auto& f : St.Flask)
+			f = 0;
+		FlaskLights(St);
+	}
+
+	int FlaskLevel() // 0x431e08: the elements in the flask
+	{
+		int n = 0;
+		for (auto f : St.Flask)
+			if (f)
+				n++;
+		return n;
+	}
+
+	int FlaskBits() // 0x431e28
+	{
+		return (St.Flask[0] ? 1 : 0) | (St.Flask[1] ? 2 : 0) | (St.Flask[2] ? 4 : 0) | (St.Flask[3] ? 8 : 0);
+	}
+
+	int g_4452b4 = 0, g_4452b8 = 0; // the points potion's step, the multiplier potion's step
+	int g_4452bc[6] = {10000, 25000, 50000, 100000, 250000, 500000};
+	int g_4452d4[4] = {2, 3, 4, 5};
+	int g_4452e4[16] = {-1, 1, 2, 5, 3, 6, 9, 11, 4, 7, 8, 12, 10, 13, 14, 15}; // the elements -> the potion
+
+	void MultiplierLights()
+	{
+		Msg(table_multiplier_light01, 17, Multiplier == 2 ? 1.0f : 0.0f);
+		Msg(table_multiplier_light02, 17, Multiplier == 3 ? 1.0f : 0.0f);
+		Msg(table_multiplier_light03, 17, Multiplier == 4 ? 1.0f : 0.0f);
+		Msg(table_multiplier_light04, 17, Multiplier == 5 ? 1.0f : 0.0f);
+	}
+
+	void Potion(int potion) // 0x431e60
+	{
+		auto sink = flask_sink.GetComponent();
+		int textId = -1;
+		switch (potion)
+		{
+		case 1: // Points Awarded!
+			if (g_4452b4 < 0 || g_4452b4 > 5)
+				break;
+			ScoreHit(sink, g_4452bc[g_4452b4]);
+			if (g_4452b4 < 5)
+				g_4452b4++;
+			Play(wave36);
+			textId = 3021;
+			break;
+		case 2: // Jackpot Increased!
+			AddJackpot(St, 500000);
+			Play(wave40);
+			textId = 3022;
+			break;
+		case 3: // Teleporter Active!
+			St.Diverter = 0;
+			Diverters(St);
+			EmitId(pod02a.GetComponent(), 3001, 2.5f); // Teleporter Active
+			textId = 3023;
+			break;
+		case 4: // Bumpers Increased!
+			BumpersUp();
+			Play(wave38);
+			textId = 3024;
+			break;
+		case 5: // Shoot Again Light On!
+			BallSave(30.0f);
+			Play(wave36);
+			textId = 3025;
+			break;
+		case 6: // Cloning Light On!
+			Msg(cloning_light, 17, 1.0f);
+			EmitId(mercury_ramp.GetComponent(), 3014, 2.5f); // Clone Ball!
+			Play(wave41);
+			textId = 3026;
+			break;
+		case 7: // Max Bumpers!
+			BumpersMax();
+			Play(wave38);
+			textId = 3027;
+			break;
+		case 8: // Plasma Field Activated!
+			PlasmaStart();
+			textId = 3028;
+			break;
+		case 9: // Table Multiplier Increased!
+			if (g_4452b8 < 0 || g_4452b8 > 3)
+				break;
+			Multiplier = g_4452d4[g_4452b8];
+			MultiplierLights();
+			if (g_4452b8 < 3)
+				g_4452b8++;
+			Play(wave37);
+			textId = 3029;
+			break;
+		case 10: // 500K POINTS!!!
+			ScoreHit(sink, 500000);
+			Play(wave36);
+			textId = 3030;
+			break;
+		case 11: // Extra Ball Light On! (once a ball; else 500K and the jackpot +500K)
+			if (!g_444f38 && !g_444f3c)
+			{
+				Msg(extra_ball_light, 17, 1.0f);
+				EmitId(element_a_kickout.GetComponent(), 3010, 2.5f); // Extra Ball Available!
+				ScoreHit(sink, 1000000);
+				Play(wave36);
+				textId = 3031;
+				g_444f38 = 1;
+			}
+			else
+			{
+				ScoreHit(sink, 500000);
+				AddJackpot(St, 500000);
+				Play(wave36);
+				textId = 3500;
+			}
+			break;
+		case 12: // 1 MILLION POINTS!!!
+			ScoreHit(sink, 1000000);
+			Play(wave36);
+			textId = 3032;
+			break;
+		case 13: // MULTI-BALL!!!: a ball from Igor, the wall sink and the teleporter
+			CopyTag();
+			Msg(igor_sink, 67, 1.0f);
+			CopyTag();
+			Msg(wall_sink2, 67, 1.0f);
+			CopyTag();
+			Msg(teleporter_sink2, 67, 1.0f);
+			Table()->MultiballCount += 3;
+			Play(wave13);
+			textId = 3033;
+			break;
+		case 14: // Table Multiplier 5X!!!
+			g_4452b8 = 3;
+			Multiplier = 5;
+			MultiplierLights();
+			Play(wave37);
+			textId = 3034;
+			break;
+		case 15: // EXTRA BALL!!! (once a ball; else a million and the jackpot +1,000,000)
+			if (!g_444f38 && !g_444f3c)
+			{
+				Table()->ExtraBalls++;
+				ScoreHit(sink, 1000000);
+				Play(wave15);
+				textId = 3035;
+				g_444f38 = 1;
+			}
+			else
+			{
+				ScoreHit(sink, 1000000);
+				AddJackpot(St, 1000000);
+				Play(wave15);
+				textId = 3501;
+			}
+			break;
+		default:
+			break;
+		}
+		if (textId != -1)
+			EmitId(sink, textId, 2.5f);
+	}
+
+	void PotionsReset() // 0x432438
+	{
+		Msg(cloning_light, 17, 0.0f);
+		Multiplier = 1;
+		Msg(table_multiplier_light01, 17, 0.0f);
+		Msg(table_multiplier_light02, 17, 0.0f);
+		Msg(table_multiplier_light03, 17, 0.0f);
+		Msg(table_multiplier_light04, 17, 0.0f);
+		SeqOff(Seq445294);
+		g_444f38 = 0;
+	}
+
+	// 0x4324bc - the ball in the flask: the potion of its elements (in Make Elixir of Life with all four, the
+	// elixir: 500,000); the next ball from the plunger
+	void FlaskSink()
+	{
+		if (St.Experiment != 4)
+		{
+			auto bits = FlaskBits();
+			auto potion = g_4452e4[bits & 15];
+			if (potion != -1)
+				Potion(potion);
+			g_444f28++;
+			FlaskEmpty();
+			SeqFirst(Seq445294);
+			SeqRun(Seq445294, 5);
+			Play(wave29);
+		}
+		else
+		{
+			St.s54 = 1;
+			FlaskEmpty();
+			SeqFirst(Seq445294);
+			SeqRun(Seq445294, 5);
+			ElixirTexts();
+			Play(wave58);
+			ScoreHit(flask_sink.GetComponent(), 500000);
+			ExperimentEnd(1);
+		}
+		Table()->MultiballCount--;
+		g_444f40 = 0;
+		timer::set(1.5f, nullptr, CorkStep);
+		Msg(plunger, 1019, 0.0f);
+	}
+
+	// ---- the mercury (0x432624 - 0x432990): the input sink; with the cloning light two clones from the tubes ----
+	int g_445324 = 0, g_445328 = 0, g_445344 = 0, g_445340 = 0;
+	int g_44532c = 25000, g_445330[4] = {50000, 100000, 150000, 200000};
+
+	void PoolSound1(int, void*) // 0x432624
+	{
+		PoolRun();
+		Play(wave32);
+		KillTimer(g_445324);
+	}
+
+	void PoolSound2(int, void*) // 0x432650
+	{
+		PoolRun();
+		Play(wave32);
+		KillTimer(g_445328);
+	}
+
+	bool CloneBalls(int tag) // 0x43267c: up to four balls
+	{
+		auto t = Table();
+		if (t->MultiballCount > 3)
+			return false;
+		SetEjectTag(tag);
+		Msg(Hg_exit_sink_01, 67, 0.5f);
+		SetEjectTag(tag);
+		Msg(Hg_exit_sink_02, 67, 1.5f);
+		KillTimer(g_445324);
+		g_445324 = timer::set(0.5f, nullptr, PoolSound1);
+		KillTimer(g_445328);
+		g_445328 = timer::set(1.5f, nullptr, PoolSound2);
+		t->MultiballCount += 2;
+		return true;
+	}
+
+	void MercuryServe(int, void*) // 0x432740: the ball comes back from the plunger
+	{
+		g_444f40 = 0;
+		timer::set(1.5f, nullptr, CorkStep);
+		Msg(plunger, 1019, 0.0f);
+	}
+
+	void MercuryBall(int tag) // 0x432774
+	{
+		if (PartBusy(cloning_light) && CloneBalls(tag))
+		{
+			Play(wave30);
+			return;
+		}
+		timer::set(1.5f, nullptr, MercuryServe);
+		if (PartBusy(mercury_combo_light))
+		{
+			ScoreHit(mercury_ramp.GetComponent(), g_445330[std::max(0, std::min(g_445340, 3))]);
+			if (g_445340 < 3)
+				g_445340++;
+			Play(wave31);
+		}
+		else
+		{
+			ScoreHit(mercury_ramp.GetComponent(), g_44532c);
+			g_445340 = 0;
+			Play(wave30);
+		}
+		Msg(mercury_combo_light, 9, 10.0f);
+	}
+
+	void MercuryReset() // 0x4328b0
+	{
+		g_445340 = 0;
+		PoolFirst();
+		timer::kill(MercuryServe);
+	}
+
+	void MercuryLater(int, void* arg) // 0x4328cc
+	{
+		g_445344 = 0;
+		MercuryBall(static_cast<int>(reinterpret_cast<intptr_t>(arg)));
+	}
+
+	// 0x4328dc - mercury_input_sink: the ball is taken; half a second later the clones or the ball back
+	void Rule_4328dc(MessageCode code, TPinballComponent*)
+	{
+		auto c = static_cast<int>(code);
+		if (c == 76)
+		{
+			PoolRun();
+			KillTimer(g_445344);
+			auto ball = CollisionBall();
+			int tag = ball ? ball->Ft2Tag : 0; // +0x140
+			g_445344 = timer::set(0.5f, reinterpret_cast<void*>(static_cast<intptr_t>(tag)), MercuryLater);
+			Table()->MultiballCount--;
+		}
+		else if (c == 1017)
+		{
+			KillTimer(g_445344);
+			KillTimer(g_445324);
+			KillTimer(g_445328);
+		}
+	}
+
+	// ---- the notices (0x432990 - 0x432a7c): box 6 ----
+	int g_445348 = 0, g_445358 = 0;
+	int g_44534c[3] = {3041, 3042, 3043};
+
+	void NoticeOff(int, void*) // 0x432990
+	{
+		Box(6, "", Forever);
+		KillTimer(g_445358);
+	}
+
+	void Notice(int event) // 0x4329d4: 0x5f a nudge, 0x60 the tilt
+	{
+		if (event == 0x5f)
+		{
+			PoolDrain();
+			auto id = g_44534c[g_445348];
+			g_445348 = (g_445348 + 1) % 3;
+			BoxText(6, id, Forever);
+			KillTimer(g_445358);
+			g_445358 = timer::set(2.5f, nullptr, NoticeOff);
+		}
+		if (event == 0x60)
+		{
+			PoolDrain();
+			BoxText(6, 3044, Forever); // TILT!!!
+			KillTimer(g_445358);
+		}
+	}
+
+	void AllLightsOff() // 0x432a7c: every override off
+	{
+		component_tag_base* lights[] = {
+			&monster_light01, &monster_light02, &monster_light03, &monster_light04, &monster_light05,
+			&monster_light06, &monster_light07, &plasma_light01, &plasma_light02, &extra_ball_light,
+			&recapture_activation_light01, &recapture_activation_light02, &recapture_ball_light, &igor_light,
+			&element_a_light, &element_d_light, &cloning_light, &element_b_combo_light, &element_c_combo_light,
+			&mercury_combo_light, &shoot_again_light, &tower_light01, &tower_light02, &flask_kickout_light,
+			&table_multiplier_light01, &table_multiplier_light02, &table_multiplier_light03,
+			&table_multiplier_light04, &mode_light04, &mode_light05, &mode_light03, &mode_light02, &mode_light01,
+			&ball_recapture_activated_light01, &ball_recapture_activated_light02};
+		for (auto light : lights)
+			Msg(*light, 28, 0.0f);
+	}
+
+	// ---- the rule table (0x444004) ----
+	using RuleFn = void (*)(MessageCode, TPinballComponent*);
+
+	struct RuleEntry
+	{
+		component_tag_base* Tag;
+		RuleFn Fn;
+	};
+
+	RuleEntry Rules[] = {
+		{&plunger, Rule_42d6f8}, {&plunger_oneway, Rule_42dab8}, {&beaker_bumper01, Rule_42db6c},
+		{&beaker_bumper02, Rule_42db6c}, {&beaker_bumper03, Rule_42db6c}, {&slingshot_left, Rule_42dc20},
+		{&slingshot_right, Rule_42dc20}, {&monster_drop01, Rule_Monster<1>}, {&monster_drop02, Rule_Monster<2>},
+		{&monster_drop03, Rule_Monster<3>}, {&monster_drop04, Rule_Monster<4>}, {&monster_drop05, Rule_Monster<5>},
+		{&monster_drop06, Rule_Monster<6>}, {&monster_drop07, Rule_Monster<7>}, {&plasma_drop01, Rule_42e854},
+		{&plasma_drop02, Rule_42e880}, {&angrymob_drop01, Rule_42ed2c}, {&angrymob_drop02, Rule_42ed54},
+		{&angrymob_drop03, Rule_42ed54}, {&angrymob_drop04, Rule_42ed54}, {&angrymob_drop05, Rule_42ed54},
+		{&angrymob_drop06, Rule_42ed54}, {&angrymob_drop07, Rule_42ed54}, {&angrymob_drop08, Rule_42ed54},
+		{&angrymob_drop09, Rule_42ed54}, {&mercury_input_sink, Rule_4328dc}, {&igor_sink, Rule_42edc8},
+		{&teleporter_sink2, Rule_42eeec}, {&wall_sink2, Rule_42eda4}, {&wallsink_oneway, Rule_42ed6c},
+		{&teleporter_sink, Rule_42efc0}, {&tower_sink, Rule_42f118}, {&ball_recapture_device, Rule_42f2bc},
+		{&flask_sink, Rule_42f2e4}, {&Hg_exit_sink_01, Rule_42eda4}, {&Hg_exit_sink_02, Rule_42eda4},
+		{&teleport_exit_oneway, Rule_42f2f8}, {&left_outlane, Rule_42f330}, {&left_return, Rule_42f3c4},
+		{&right_outlane, Rule_42f394}, {&right_return, Rule_42f478}, {&mercury_ramp, Rule_42f52c},
+		{&element_b_ramp, Rule_42f594}, {&element_c_ramp, Rule_42f7bc}, {&element_a_kickout, Rule_42fa14},
+		{&element_d_kickout, Rule_42fb50}, {&flask_kickout, Rule_42fe30}, {&spinner01, Rule_42ff88},
+		{&spinner02, Rule_42ff88}, {&spinner03, Rule_42ff88}, {&left_flipper, Rule_42ffd0},
+		{&right_flipper, Rule_42ffec}, {&drain, Rule_4302ac},
+	};
+	static_assert(sizeof Rules / sizeof Rules[0] == 53, "the original table has 53 entries");
+
+	std::unordered_map<TPinballComponent*, RuleFn> RuleOf;
+
+	// ---- the skill shot (0x432eec, 0x4330ac): the first part hit after the launch ----
+	int g_444ef8 = 0;
+
+	void SkillShot(TPinballComponent* comp) // 0x432eec
+	{
+		if (comp == plunger_oneway.GetComponent() || comp == plunger.GetComponent())
+			return;
+		Msg(monster_light01, 28, 0.0f);
+		Msg(monster_light02, 28, 0.0f);
+		Msg(monster_light03, 28, 0.0f);
+		Msg(monster_light04, 28, 0.0f);
+		Msg(monster_light05, 28, 0.0f);
+		Msg(monster_light06, 28, 0.0f);
+		Msg(monster_light07, 28, 0.0f);
+		if (comp == monster_drop01.GetComponent())
+		{
+			ScoreHit(comp, 1000000);
+			PlasmaStart();
+		}
+		else if (comp == monster_drop02.GetComponent())
+		{
+			if (St.Experiment == 0)
+			{
+				ExperimentStart(g_444f34);
+				ScoreHit(comp, g_44507c);
+				FloaterRelease(g_445078);
+				g_445078 = EmitId(igor_sink.GetComponent(), 3004, Forever); // Extend Experiment
+			}
+		}
+		else if (comp == monster_drop03.GetComponent())
+			ScoreHit(comp, 500000);
+		else if (comp == monster_drop04.GetComponent())
+			ScoreHit(comp, 100000);
+		else if (comp == monster_drop05.GetComponent() || comp == monster_drop06.GetComponent() ||
+		         comp == monster_drop07.GetComponent())
+			ScoreHit(comp, 50000);
+		else
+			ScoreHit(comp, 10000);
+		g_444ef8 = 0;
+		g_444efc = 1; // the part's own points are not given for this hit
+	}
+
+	void SkillRule(int code, TPinballComponent* comp) // 0x4330ac: every message to the rules
+	{
+		if (code == 1017)
+		{
+			g_444ef8 = 1;
+			Msg(monster_light01, 4, 0.0f);
+			Msg(monster_light02, 4, 0.0f);
+			Msg(monster_light03, 4, 0.0f);
+			Msg(monster_light04, 4, 0.0f);
+			Msg(monster_light05, 4, 0.0f);
+			Msg(monster_light06, 4, 0.0f);
+			Msg(monster_light07, 4, 0.0f);
+		}
+		else if (code == 76)
+		{
+			if (g_444efc)
+				g_444efc = 0;
+			if (g_444ef8)
+				SkillShot(comp);
+		}
+	}
+
+	// 0x42d4ec: a part's message to its rule, the skill shot first
+	void RuleCall(int code, TPinballComponent* comp)
+	{
+		SkillRule(code, comp);
+		if (!comp)
+			return;
+		auto rule = RuleOf.find(comp);
+		if (rule != RuleOf.end())
+			rule->second(static_cast<MessageCode>(code), comp);
+	}
+
+	// 0x432d10: the table's messages
+	void TableRules(int code)
+	{
+		switch (code)
+		{
+		case 1011: // tilt
+			SaveOff(); // 0x42da98
+			FlaskCancel();
+			AllLightsOff();
+			break;
+		case 1014: // a new game
+			NewGameState();
+			ExperimentStart(0);
+			Play(wave63);
+			break;
+		case 1015: // the table loaded: its tunes (0x403ba8 tabf1..7, here Music)
+			break;
+		case 1017: // a new ball: every rule hears it (the plunger's own told it)
+			for (auto& entry : Rules)
+				if (entry.Tag != &plunger)
+					entry.Fn(static_cast<MessageCode>(1017), entry.Tag->GetComponent());
+			BubblesFirst();
+			PlasmaOff();
+			PotionsReset();
+			MercuryReset();
+			PodsFirst();
+			BodiesOff();
+			ChainsFirst();
+			BugsFirst();
+			NoticeOff(0, nullptr);
+			Box(6, "", Forever);
+			g_445348 = 0;
+			ExperimentEnd(0);
+			break;
+		case 1026: // the table's reset
+			ClonesReset();
+			g_444f48 = 0;
+			g_4452b4 = 0;
+			g_4452b8 = 0;
+			ExperimentEnd(0);
+			g_444f3c = 0;
+			ExtraBallBox();
+			NoticeOff(0, nullptr);
+			g_445348 = 0;
+			break;
+		default:
+			break;
+		}
+	}
+
+	// 0x43317c: the cheat keys - '0'-'5' an experiment (none running), '9' the next one; K the cloning light,
+	// M / N the bubbles
+	void MadCheatKey(int key)
+	{
+		if (key >= '0' && key <= '9' && St.Experiment == 0)
+		{
+			auto n = key - '0';
+			if (n <= 5)
+				ExperimentStart(n);
+			else if (n == 9)
+				ExperimentStart(g_444f34);
+		}
+		if (key == 'K')
+			Msg(cloning_light, 17, 1.0f);
+		if (key == 'M')
+			BubblesDown();
+		if (key == 'N')
+			BubblesRun();
+	}
+
+	// This engine's messages to the rules in Full Tilt 2 numbers (as ft2_hero.cpp)
+	int ToFt2(MessageCode code, TPinballComponent* caller)
+	{
+		switch (code)
+		{
+		case MessageCode::ControlCollision:
+			return dynamic_cast<TFlagSpinner*>(caller) ? 75 : 76;
+		case MessageCode::ControlBallCaptured: return 69;
+		case MessageCode::ControlBallReleased: return 70;
+		case MessageCode::ControlTimerExpired: return 72;
+		case MessageCode::ControlNotifyTimerExpired: return 73;
+		case MessageCode::Ft1BlockerArrived: return 63;
+		case MessageCode::Ft1RampEnter: return 86;
+		case MessageCode::Ft1RampExit2: return 87;
+		case MessageCode::Ft1RampExit3: return 88;
+		case MessageCode::PlungerFeedBall: return 1016;
+		case MessageCode::PlungerStartFeedTimer: return 1017;
+		case MessageCode::PlungerLaunchBall: return 1018;
+		case MessageCode::PlungerRelaunchBall: return 1019;
+		case MessageCode::PlayerChanged: return 1024;
+		case MessageCode::SwitchToNextPlayer: return 1023;
+		case MessageCode::Reset: return 1026;
+		default:
+			return static_cast<int>(code);
+		}
+	}
+
+	void AnimationArrived(TFT2Animation* animation)
+	{
+		RuleCall(63, animation);
+	}
+}
+
+bool ft2_mad_rules::Wanted()
+{
+	return pb::DevDebug && getenv("FT2_MAD_FULL");
+}
+
+bool ft2_mad_rules::WantedHere()
+{
+	if (!Wanted())
+		return false;
+	std::string t = pb::TableFile;
+	auto slash = t.find_last_of("/\\");
+	if (slash != std::string::npos)
+		t = t.substr(slash + 1);
+	for (auto& ch : t)
+		ch = static_cast<char>(toupper(static_cast<unsigned char>(ch)));
+	return t == "MAD.DAT";
+}
+
+bool ft2_mad_rules::Link(TPinballTable* table)
+{
+	Clear();
+	int missing = 0;
+	std::string names;
+	for (auto tag : TagRegistry())
+	{
+		tag->SetComponent(nullptr);
+		for (auto component : table->ComponentList)
+			if (component->GroupName && tag->Name && !strcmp(component->GroupName, tag->Name))
+			{
+				tag->SetComponent(component);
+				break;
+			}
+		if (!tag->GetComponent())
+		{
+			missing++;
+			names += std::string(" ") + (tag->Name ? tag->Name : "?");
+		}
+	}
+	if (missing)
+		ftlog::Line("Mad Scientist rules: " + std::to_string(missing) + " parts not on the table:" + names);
+	for (auto& entry : Rules)
+		if (auto comp = entry.Tag->GetComponent())
+			RuleOf[comp] = entry.Fn;
+	TagFields.clear();
+	TRamp::Ft1Events = true;
+	TFT2Animation::Ft2Arrived = AnimationArrived;
+	Active = true;
+	return true;
+}
+
+void ft2_mad_rules::Clear()
+{
+	if (!Active)
+		return;
+	Active = false;
+	RuleOf.clear();
+	TRamp::Ft1Events = false;
+	TFT2Animation::Ft2Arrived = nullptr;
+}
+
+bool ft2_mad_rules::Handle(MessageCode code, TPinballComponent* cmp)
+{
+	if (!Active)
+		return false;
+	RuleCall(ToFt2(code, cmp), cmp);
+	return true;
+}
+
+bool ft2_mad_rules::TableHandler(MessageCode code)
+{
+	if (!Active)
+		return false;
+	switch (code)
+	{
+	case MessageCode::Reset:
+		Multiplier = 1;
+		TableRules(1026);
+		break;
+	case MessageCode::NewGame:
+		TableRules(1014);
+		break;
+	case MessageCode::SetTiltLock:
+		TableRules(1011);
+		break;
+	default:
+		break;
+	}
+	return true;
+}
+
+void ft2_mad_rules::Event(int event)
+{
+	if (Active && !pb::IsDemo())
+		Notice(event);
+}
+
+void ft2_mad_rules::CheatKey(int key)
+{
+	if (Active && !pb::IsDemo() && pb::cheat_mode)
+		MadCheatKey(key);
 }

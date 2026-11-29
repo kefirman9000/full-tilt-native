@@ -120,7 +120,10 @@ Rules, function by function (rule table entries / functions in the module):
 - [x] Alien Daze: alien\src\control.cpp 0x42c418-0x432a6c, 127 functions, rule table 63 entries at 0x442dd8
       (ft2_alien_rules.cpp; FT2_DEBUG=1 FT2_ALIEN_FULL=1 until played through; light group codes 32/33/40/41 still
       read from use, the FT2 light group class is not decoded yet)
-- [ ] Mad Scientist: mad.exe control module, rule table in ft2/mad_rules.md
+- [x] Mad Scientist: mad\src\control.cpp 0x42c500-0x433250, 180 functions, rule table 53 entries at 0x444004
+      (ft2_mad_rules.cpp; FT2_DEBUG=1 FT2_MAD_FULL=1 until played through; its 65 type 1045 parts are FT2
+      TAnimLight, lit one by one by the rules' light sequences; the flask kickout's FT2 69 drops the ball through
+      to collision group 6, the flask)
 - [x] Dragon's Keep (DRAGON.EXE segment 23), Skulduggery (PIRATES.EXE segment 23)
 - [ ] Dragon's Keep / Skulduggery leftovers: 23:0000 attract texts, 23:00db / 23:0115 the info box's own
       engine messages (Player N, Ball N, Game Over ... texts 2001-2018), 23:7afe cheat keys

@@ -89,6 +89,13 @@ void render_sprite::set(gdrv_bitmap8* bmp, zmap_header_type* zMap, int xPos, int
 		FadePending = true;
 	Bmp = bmp;
 	ZMap = zMap;
+	if (!ZMap && bmp && VisualType != VisualTypes::Ball)
+	{
+		// A picture without a depth map (FT2 TAnimLight, type 1045): at the playfield's depth
+		ZMap = render::background_zmap;
+		ZMapOffestY = xPos - render::zmap_offsetX;
+		ZMapOffestX = yPos - render::zmap_offsetY;
+	}
 	DirtyFlag = VisualType != VisualTypes::Ball;
 	BmpRect.XPosition = xPos;
 	BmpRect.YPosition = yPos;

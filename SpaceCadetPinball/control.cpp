@@ -4,6 +4,7 @@
 #include "ft1_dragon.h"
 #include "ft1_pirates.h"
 #include "ft2_alien_rules.h"
+#include "ft2_mad_rules.h"
 #include "ft2_hero.h"
 #include "ft2_control.h"
 
@@ -923,6 +924,7 @@ void control::handler(MessageCode code, TPinballComponent* cmp)
 void control::pbctrl_bdoor_controller(char key)
 {
 	ft2_hero::CheatKey(key); // Captain Hero's '0'-'6' (hero.exe 0x408ccc)
+	ft2_mad_rules::CheatKey(key); // Mad Scientist's (mad.exe 0x43317c)
 
 	// Buffer large enough for longest cheat + null
 	static char cheatBuffer[11 + 1]{};
@@ -2975,7 +2977,8 @@ void control::BallDrainControl(MessageCode code, TPinballComponent* caller)
 void control::table_control_handler(MessageCode code)
 {
 	if (pb::FT2Table && (ft1_dragon::TableHandler(code) || ft1_pirates::TableHandler(code) ||
-	                     ft2_hero::TableHandler(code) || ft2_alien_rules::TableHandler(code)))
+	                     ft2_hero::TableHandler(code) || ft2_alien_rules::TableHandler(code) ||
+	                     ft2_mad_rules::TableHandler(code)))
 		return;
 	if (pb::FT2Table)
 	{

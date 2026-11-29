@@ -13,6 +13,7 @@
 #include "ft1_dragon.h"
 #include "ft1_pirates.h"
 #include "ft2_alien_rules.h"
+#include "ft2_mad_rules.h"
 #include "ft2_hero.h"
 
 #include "control.h"
@@ -168,6 +169,8 @@ bool ft1_control::Link(TPinballTable* table)
 		return ft2_hero::Link(table); // development: the translation of hero.exe's rules (ft2_hero.h)
 	if (IsTable("ALIEN.DAT") && ft2_alien_rules::Wanted())
 		return ft2_alien_rules::Link(table); // development: Alien.exe's rules (ft2_alien_rules.h)
+	if (IsTable("MAD.DAT") && ft2_mad_rules::Wanted())
+		return ft2_mad_rules::Link(table); // development: mad.exe's rules (ft2_mad_rules.h)
 	if (Active)
 		ftlog::Line("FT1 rules: " + std::to_string(Ported) + " components use recovered rules");
 	return Active;
@@ -179,6 +182,7 @@ void ft1_control::Clear()
 	ft1_pirates::Clear();
 	ft2_hero::Clear();
 	ft2_alien_rules::Clear();
+	ft2_mad_rules::Clear();
 	Active = false;
 	Ported = 0;
 	LastHit = nullptr;
@@ -187,7 +191,7 @@ void ft1_control::Clear()
 bool ft1_control::Handle(MessageCode code, TPinballComponent* cmp)
 {
 	if (ft1_dragon::Handle(code, cmp) || ft1_pirates::Handle(code, cmp) || ft2_hero::Handle(code, cmp) ||
-	    ft2_alien_rules::Handle(code, cmp))
+	    ft2_alien_rules::Handle(code, cmp) || ft2_mad_rules::Handle(code, cmp))
 		return true;
 	if (!Active || !cmp || !cmp->Control)
 		return false;

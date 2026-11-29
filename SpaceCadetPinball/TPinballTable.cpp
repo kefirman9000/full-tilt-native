@@ -3,6 +3,7 @@
 #include "rumble.h"
 #include "TPinballTable.h"
 #include "ft2_alien_rules.h"
+#include "ft2_mad_rules.h"
 #include "ft2_hero.h"
 #include "ft2_boxes.h"
 #include "ft2_floaters.h"
@@ -219,7 +220,11 @@ TPinballTable::TPinballTable(): TPinballComponent(nullptr, -1, false)
 					new TFT2Animation(this, groupIndex);
 				break;
 			case 1045:
-				if (pb::FT2Table)
+				// FT2 TAnimLight: a picture lit on its own. Mad Scientist's rules light each one (light sequences);
+				// without them the ones of a name are played as an animation
+				if (pb::FT2Table && ft2_mad_rules::WantedHere())
+					new TLight(this, groupIndex);
+				else if (pb::FT2Table)
 					TFT2Animation::AddFrameObject(this, groupIndex);
 				break;
 			case 1037:
@@ -410,6 +415,7 @@ void TPinballTable::tilt(float time)
 	{
 		ft2_hero::Event(0x60); // Full Tilt 2's notice to the rules (pbctrl 0x42a568)
 		ft2_alien_rules::Event(0x60);
+		ft2_mad_rules::Event(0x60);
 		pb::InfoTextBox->Clear();
 		pb::MissTextBox->Clear();
 		pb::InfoTextBox->Display(pb::get_rc_string(Msg::STRING136), -1.0);

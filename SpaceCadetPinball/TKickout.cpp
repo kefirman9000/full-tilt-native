@@ -103,6 +103,20 @@ int TKickout::Message(MessageCode code, float value)
 			TimerExpired(0, this);
 		}
 		break;
+	case MessageCode::Ft2KickoutDrop: // FT2 69 (mad.exe 0x41d80a): the ball falls through to another layer
+		if (BallCaputeredFlag && Ball)
+		{
+			if (Timer)
+				timer::kill(Timer);
+			Timer = 0;
+			BallCaputeredFlag = 0;
+			Ball->CollisionComp = nullptr;
+			Ball->CollisionDisabledFlag = false;
+			Ball->Position.Z = OriginalBallZ;
+			Ball->CollisionMask = 1 << static_cast<int>(value);
+			Ball = nullptr;
+		}
+		break;
 	case MessageCode::Reset:
 		if (BallCaputeredFlag)
 		{

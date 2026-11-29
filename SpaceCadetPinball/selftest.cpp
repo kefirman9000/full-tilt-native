@@ -786,10 +786,21 @@ void selftest::Frame(float dtMilliSec)
 
 	sweep::frame(table, dt);
 
-	// Flippers: flip a side when a ball comes near one of its flippers
+	// Flippers: flip a side when a ball comes near one of its flippers; after 6 s without a flip, a random side
+	// (as a player answers a rule's question, e.g. Mad Scientist's flask: left mixes, right empties)
 	const std::vector<TFlipper*>* sides[2] = {&table->FlippersL, &table->FlippersR};
+	static float idleFlip = 0.0f;
+	idleFlip += dt;
 	for (int side = 0; side < 2; side++)
 	{
+		if (idleFlip > 6.0f && FlipHold[side] <= 0.0f && side == std::rand() % 2 && !sweep::On())
+		{
+			table->Message(side ? MessageCode::RightFlipperInputPressed : MessageCode::LeftFlipperInputPressed,
+			               pb::time_now);
+			FlipHold[side] = 0.18f;
+			idleFlip = 0.0f;
+			continue;
+		}
 		if (FlipHold[side] > 0.0f)
 		{
 			FlipHold[side] -= dt;
@@ -813,6 +824,7 @@ void selftest::Frame(float dtMilliSec)
 			table->Message(side ? MessageCode::RightFlipperInputPressed : MessageCode::LeftFlipperInputPressed,
 			               pb::time_now);
 			FlipHold[side] = 0.18f;
+			idleFlip = 0.0f;
 		}
 	}
 
