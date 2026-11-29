@@ -77,9 +77,7 @@
       ball, artifact trading, jackpot, end-of-ball bonus. Texts come from the user's Alien.exe at run time.
 - [x] Alien: cornfield skill shot (with its multiball) and the shoot again light
 - [x] Alien and Mad: music per mission / experiment (tabe2-6, tabd2-6)
-- [x] Alien Daze: alien\src\control.cpp 0x42c418-0x432a6c, 127 functions, rule table 63 entries at 0x442dd8
-      (ft2_alien_rules.cpp; FT2_DEBUG=1 FT2_ALIEN_FULL=1 until played through; light group codes 32/33/40/41 still
-      read from use, the FT2 light group class is not decoded yet)
+- [ ] Alien: the levitation path animation, a_gate01 behind the ray gun, mission
       music, loop diverter
 - [x] Mad Scientist rules (ft2/mad_rules.md, SpaceCadetPinball/ft2_mad.cpp)
 
@@ -119,7 +117,9 @@ FT2 engine (common\src of the exes) still to translate:
 Rules, function by function (rule table entries / functions in the module):
 - [x] Captain Hero: hero\src\control.cpp 0x40107c-0x40943c, 245 functions, rule table 133 entries at 0x4403a0
       (ft2_hero.cpp; FT2_DEBUG=1 FT2_HERO_FULL=1 until played through, then the default)
-- [ ] Alien Daze: 0x429000-0x43a000 (alien_ctrl_funcs), rule table 63 entries
+- [x] Alien Daze: alien\src\control.cpp 0x42c418-0x432a6c, 127 functions, rule table 63 entries at 0x442dd8
+      (ft2_alien_rules.cpp; FT2_DEBUG=1 FT2_ALIEN_FULL=1 until played through; light group codes 32/33/40/41 still
+      read from use, the FT2 light group class is not decoded yet)
 - [ ] Mad Scientist: mad.exe control module, rule table in ft2/mad_rules.md
 - [x] Dragon's Keep (DRAGON.EXE segment 23), Skulduggery (PIRATES.EXE segment 23)
 - [ ] Dragon's Keep / Skulduggery leftovers: 23:0000 attract texts, 23:00db / 23:0115 the info box's own
