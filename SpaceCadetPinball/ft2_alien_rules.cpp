@@ -2,7 +2,7 @@
 //
 // Conventions as ft2_hero.cpp: each function carries its original address, data globals keep their address in
 // their name (g_448a70), messages are written in Full Tilt 2 numbers through Msg() (ft2/ft1_engine.md).
-// Translated so far: 0x42c418 - 0x42e510 (the rest follows in address order: next 0x42f498).
+// Translated so far: 0x42c418 - 0x42e510 (the rest follows in address order: next 0x42fb24).
 
 #include "pch.h"
 #include <algorithm>
@@ -1491,5 +1491,175 @@ namespace
 	{
 		Msg(spot, 55, 0.0f);
 		Field(spot) = 1;
+	}
+
+	// ---- Re-capture Bigfoot (0x42f498 - 0x42f74c): he stands at one of six spots for 5 s, then walks the path to
+	// the next, its prints lighting one by one ----
+	int g_448b98 = 0, g_448b9c = 0; // his timers (standing, walking)
+	int g_448ba0 = 0;               // the spot / path
+	int g_448ba4 = 0;               // prints lit
+	float g_448ba8 = 0.0f;          // a print's time
+	component_tag_base* g_443bdc[6] = {&a_bigfoot01, &a_bigfoot02, &a_bigfoot03, &a_bigfoot04, &a_bigfoot05,
+	                                   &a_bigfoot06};
+
+	void BigfootMoves(int, void*);
+
+	void BigfootWalks(int, void*) // 0x42f498
+	{
+		timer::kill(BigfootMoves);
+		timer::kill(BigfootWalks);
+		g_448b98 = 0;
+		g_448b9c = 0;
+		auto path = FootPath(g_448ba0);
+		auto length = FootPathLength(g_448ba0);
+		if (g_448ba4 == length)
+		{
+			BigfootAppears(*g_443bdc[g_448ba0]);
+			g_448b98 = timer::set(5.0f, g_443bdc[g_448ba0], BigfootMoves);
+			for (int i = 0; i < length; i++)
+				Msg(*path[i], 28, 0.0f);
+			g_448b9c = 0;
+		}
+		else
+		{
+			auto print = path[g_448ba4++];
+			Msg(*print, 27, 0.0f);
+			g_448b9c = timer::set(g_448ba8, nullptr, BigfootWalks);
+		}
+	}
+
+	void BigfootMoves(int, void*) // 0x42f58c: he leaves his spot for the next one
+	{
+		timer::kill(BigfootMoves);
+		timer::kill(BigfootWalks);
+		g_448b98 = 0;
+		g_448b9c = 0;
+		auto& spot = *g_443bdc[g_448ba0];
+		if (Field(spot) == 0)
+			BigfootGone(spot);
+		if (++g_448ba0 > 5)
+			g_448ba0 = 0;
+		g_448ba4 = 0;
+		g_448ba8 = 1.5f / static_cast<float>(FootPathLength(g_448ba0) + 1);
+		g_448b9c = timer::set(g_448ba8, nullptr, BigfootWalks);
+	}
+
+	void BigfootStart() // 0x42f62c
+	{
+		Play(wave61);
+		BigfootEnd();
+		g_448ba0 = Rand() % 6;
+		BigfootAppears(*g_443bdc[g_448ba0]);
+		g_448b98 = timer::set(5.0f, g_443bdc[g_448ba0], BigfootMoves);
+	}
+
+	void BigfootEnd() // 0x42f68c
+	{
+		timer::kill(BigfootMoves);
+		timer::kill(BigfootWalks);
+		g_448b98 = 0;
+		g_448b9c = 0;
+		for (auto spot : g_443bdc)
+			BigfootGone(*spot);
+		for (int n = 0; n < 6; n++)
+		{
+			auto path = FootPath(n);
+			for (int i = 0; i < FootPathLength(n); i++)
+				Msg(*path[i], 28, 0.0f);
+		}
+	}
+
+	// 0x42f74c - a_bigfoot01..06: caught, 100,000; he appears at another spot
+	void Rule_42f74c(MessageCode code, TPinballComponent* caller)
+	{
+		auto c = static_cast<int>(code);
+		if (c == 76)
+		{
+			Play(wave62);
+			timer::kill(BigfootMoves);
+			timer::kill(BigfootWalks);
+			g_448b98 = 0;
+			g_448b9c = 0;
+			for (auto spot : g_443bdc)
+				BigfootGone(*spot);
+			ScoreHit(caller, 100000);
+			do
+				g_448ba0 = Rand() % 6;
+			while (g_443bdc[g_448ba0]->GetComponent() == caller);
+			BigfootAppears(*g_443bdc[g_448ba0]);
+			g_448b98 = timer::set(5.0f, g_443bdc[g_448ba0], BigfootMoves);
+		}
+		else if (c == 1017)
+			BigfootEnd();
+	}
+
+	// 0x42f848 - a_roll01..05: the lanes
+	void Rule_42f848(MessageCode code, TPinballComponent* caller)
+	{
+		if (static_cast<int>(code) != 76)
+			return;
+		if (caller == a_roll01.GetComponent())
+		{
+			Play(wave40);
+			ScoreHit(caller, 10000);
+		}
+		if (caller == a_roll05.GetComponent())
+		{
+			Play(wave40);
+			ScoreHit(caller, 25000);
+		}
+		if (caller == a_roll02.GetComponent())
+		{
+			Play(wave41);
+			ScoreHit(caller, 10000);
+		}
+		if (caller == a_roll03.GetComponent())
+		{
+			Play(wave41);
+			ScoreHit(caller, 5000);
+		}
+		if (caller == a_roll04.GetComponent())
+		{
+			Play(wave41);
+			ScoreHit(caller, 5000);
+		}
+	}
+
+	// ---- the landing gear a_spot04..01 with v_lite74/73/75/76 (0x42f91c, 0x42f96c) ----
+	void GearDown(component_tag_base& light) // 0x42f91c
+	{
+		Msg(light, 27, 0.0f);
+		if (g_448ae4)
+		{
+			Msg(v_lite83, 27, 0.0f);
+			EmitId(1, v_lite83.GetComponent(), 3003, 5.0f); // Spacecraft Lock Enabled
+		}
+	}
+
+	// 0x42f96c: each spot lowers its gear ("Gear Lowered" until the lock is on); all four with the lock on 15,000,
+	// else 7,500 (15,000 with the lock on)
+	void GearHit(TPinballComponent* comp)
+	{
+		int before[4], now[4];
+		for (int i = 0; i < 4; i++)
+			before[i] = Field(*g_443578[i]);
+		for (int i = 0; i < 4; i++)
+			now[i] = TargetDown(comp, *g_443578[i]);
+		for (int i = 0; i < 4; i++)
+			if (!before[i] && now[i] == 1)
+			{
+				GearDown(*g_443588[i]);
+				if (!g_448ae4)
+					EmitId(1, comp, 3002, 5.0f); // Gear Lowered
+			}
+		if (now[0] == 1 && now[1] == 1 && now[2] == 1 && now[3] == 1 && g_448ae4)
+		{
+			Play(wave08);
+			ScoreHit(comp, 15000);
+		}
+		else if (g_448ae4)
+			ScoreHit(comp, 7500 * 2);
+		else
+			ScoreHit(comp, 7500);
 	}
 }
