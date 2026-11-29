@@ -2,7 +2,7 @@
 //
 // Conventions as ft2_hero.cpp / ft2_alien_rules.cpp: each function carries its original address, data globals keep
 // their address in their name, messages are written in Full Tilt 2 numbers through Msg() (ft2/ft1_engine.md).
-// Translated so far: 0x42c500 - 0x42e880 (the rest follows in address order).
+// Translated so far: 0x42c500 - 0x42f0f0 (the rest follows in address order).
 
 #include "pch.h"
 #include <algorithm>
@@ -135,6 +135,13 @@ namespace
 	}
 
 	const float Forever = 1.0e9f;
+
+	TBall* CollisionBall() { return ft2_control::CollidingBall; } // 0x43fc28: the ball of the collision
+
+	void SetEjectTag(int tag) // the engine's 0x4401f8: the tag the next sink eject gives its ball
+	{
+		TSink::Ft2NextEjectTag = tag;
+	}
 
 	// ---- the score (0x42d41c add_score; the table's 0x421df4 multiplies by +0x12d) ----
 	int Multiplier = 1;                    // table +0x12d
@@ -1165,5 +1172,217 @@ namespace
 	{
 		if (static_cast<int>(code) == 76)
 			PlasmaHit(2, caller);
+	}
+
+	// ---- Fight Angry Mob: angrymob_drop01..09 (0x42e89c - 0x42ed54) ----
+	int g_445064 = 50000, g_445068 = 10000;
+	int g_44506c = 0, g_445070 = 0; // the mob beaten so far, the next sound
+	void ExperimentEnd(int success); // 0x430a30
+
+	component_tag_base* MobLights[9] = {&monster_light01, &monster_light02, &monster_light03, &monster_light04,
+	                                    &monster_light05, &monster_light06, &monster_light07, &plasma_light01,
+	                                    &plasma_light02};
+	component_tag_base* MobDrops[9] = {&angrymob_drop01, &angrymob_drop02, &angrymob_drop03, &angrymob_drop04,
+	                                   &angrymob_drop05, &angrymob_drop06, &angrymob_drop07, &angrymob_drop08,
+	                                   &angrymob_drop09};
+
+	void MobStart() // 0x42e89c
+	{
+		g_44506c = 0;
+		g_445070 = 0;
+		for (auto d : MobDrops)
+			Msg(*d, 56, 0.0f);
+		for (auto l : MobLights)
+			Msg(*l, 4, 0.0f);
+	}
+
+	void MobDown() // 0x42ea00
+	{
+		for (auto d : MobDrops)
+			Msg(*d, 55, 0.0f);
+	}
+
+	void MobEnd() // 0x42eab0
+	{
+		MobDown();
+		for (auto l : MobLights)
+			Msg(*l, 28, 0.0f);
+	}
+
+	// 0x42eb64: 50,000 + 10,000 for each one before; five beaten counts for the player, nine wins
+	void MobHit(TPinballComponent* comp)
+	{
+		static component_tag<TSound>* sounds[5] = {&wave46, &wave47, &wave48, &wave49, &wave50};
+		Play(*sounds[g_445070]);
+		g_445070 = (g_445070 + 1) % 5;
+		for (int i = 0; i < 9; i++)
+			if (comp == MobDrops[i]->GetComponent())
+			{
+				Msg(*MobLights[i], 28, 0.0f);
+				break;
+			}
+		ScoreHit(comp, g_445068 * g_44506c + g_445064);
+		g_44506c++;
+		if (g_44506c >= 5)
+			St.MobDone = 1;
+		if (g_44506c == 9)
+			ExperimentEnd(1);
+	}
+
+	void Rule_42ed2c(MessageCode code, TPinballComponent* caller) // angrymob_drop01
+	{
+		auto c = static_cast<int>(code);
+		if (c == 76)
+			MobHit(caller);
+		else if (c == 1017)
+			MobDown();
+	}
+
+	void Rule_42ed54(MessageCode code, TPinballComponent* caller) // angrymob_drop02..09
+	{
+		if (static_cast<int>(code) == 76)
+			MobHit(caller);
+	}
+
+	void Rule_42ed6c(MessageCode code, TPinballComponent*) // wallsink_oneway: its gate swings
+	{
+		if (static_cast<int>(code) != 76)
+			return;
+		Msg(wallsink_oneway_animation, 59, 4.0f);
+		Msg(wallsink_oneway_animation, 60, 0.0f);
+	}
+
+	void CopyTag() // 0x42f0d4: the ball's tag goes on with it
+	{
+		if (auto ball = CollisionBall())
+			SetEjectTag(ball->Ft2Tag);
+	}
+
+	void Rule_42eda4(MessageCode code, TPinballComponent* caller) // wall_sink2, Hg_exit_sink_01 / 02
+	{
+		if (static_cast<int>(code) != 76)
+			return;
+		CopyTag();
+		Msg(caller, 67, -1.0f);
+	}
+
+	// ---- Igor (0x42edc8): starts the next experiment in single-ball play; during one, 10 s more ----
+	int g_444f24 = 0;  // the experiment's seconds
+	int g_444f34 = 0;  // the next experiment
+	int g_445074 = 0;
+	int g_44507c = 150000;
+	int g_445078 = 0;  // the "Extend Experiment" floater
+	void ExperimentStart(int experiment); // 0x4304c4
+
+	void Rule_42edc8(MessageCode code, TPinballComponent* caller)
+	{
+		auto c = static_cast<int>(code);
+		float hold = 2.0f;
+		if (c == 76)
+		{
+			if (St.Experiment)
+			{
+				g_445074++;
+				g_444f24 += 10;
+			}
+			else if (Table()->MultiballCount <= 1)
+			{
+				bool extend = true;
+				switch (g_444f34)
+				{
+				case 1: hold = 4.5f; break;
+				case 2: hold = 3.5f; break;
+				case 3: hold = 5.0f; break;
+				case 4: hold = 3.0f; break;
+				case 5: hold = 3.75f; extend = false; break;
+				default: break;
+				}
+				ExperimentStart(g_444f34);
+				ScoreHit(caller, g_44507c);
+				FloaterRelease(g_445078);
+				if (extend)
+					g_445078 = EmitId(igor_sink.GetComponent(), 3004, Forever); // Extend Experiment
+			}
+			CopyTag();
+			Msg(caller, 67, hold);
+		}
+		else if (c == 1017)
+			g_445074 = 0;
+	}
+
+	// ---- the teleporter (0x42eeec - 0x42f0f0) ----
+	int g_44508c = 0;      // its timer
+	int g_445090 = 1;      // the next clone tag (1-5)
+	int g_44aa0c = 0;      // the tag the teleported ball gets
+	int g_445094 = 150000;
+
+	void Rule_42eeec(MessageCode code, TPinballComponent*) // teleporter_sink2: out; FT2 72 its sound
+	{
+		auto c = static_cast<int>(code);
+		if (c == 72)
+			Play(wave11);
+		else if (c == 76)
+		{
+			CopyTag();
+			Msg(teleporter_sink2, 67, -1.0f);
+		}
+	}
+
+	void TeleportDone(int, void*) // 0x42ef2c
+	{
+		PodBack(Seq4447ac, g_4447ec);
+		KillTimer(g_44508c);
+	}
+
+	void TeleportOut(int, void*) // 0x42ef58
+	{
+		PodRun(Seq4447ac, g_4447ec);
+		SetEjectTag(g_44aa0c);
+		Msg(teleporter_sink2, 67, 1.0f);
+		KillTimer(g_44508c);
+		g_44508c = timer::set(2.0f, nullptr, TeleportDone);
+	}
+
+	void ClonesReset() // 0x42efb0
+	{
+		g_445090 = 1;
+	}
+
+	// 0x42efc0 - teleporter_sink: 150,000; the ball comes out of teleporter_sink2 with the next clone tag (untagged
+	// balls only); the cloning light
+	void Rule_42efc0(MessageCode code, TPinballComponent* caller)
+	{
+		auto c = static_cast<int>(code);
+		if (c == 76)
+		{
+			St.Diverter = 1;
+			Diverters(St);
+			auto ball = CollisionBall();
+			if (ball && ball->Ft2Tag == 0)
+			{
+				g_44aa0c = g_445090;
+				if (++g_445090 > 5)
+					g_445090 = 1;
+			}
+			else
+				g_44aa0c = 0;
+			if (!g_44508c)
+				g_44508c = timer::set(1.5f, nullptr, TeleportOut);
+			ScoreHit(caller, g_445094);
+			Msg(cloning_light, 17, 1.0f);
+			EmitId(mercury_ramp.GetComponent(), 3014, 2.5f); // Clone Ball!
+			Play(wave16);
+			EmitId(pod01a.GetComponent(), 3005, 2.5f); // Ball Teleported
+		}
+		else if (c == 1017)
+			KillTimer(g_44508c);
+	}
+
+	int g_4450d0 = 0;
+
+	void TowerSound(int, void*) // 0x42f0f0
+	{
+		Play(wave12);
+		KillTimer(g_4450d0);
 	}
 }
