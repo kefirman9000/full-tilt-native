@@ -2,7 +2,7 @@
 //
 // Conventions as ft2_hero.cpp: each function carries its original address, data globals keep their address in
 // their name (g_448a70), messages are written in Full Tilt 2 numbers through Msg() (ft2/ft1_engine.md).
-// Translated so far: 0x42c418 - 0x430328 (the rest follows in address order: next 0x430368).
+// Translated so far: 0x42c418 - 0x430c48 (the rest follows in address order: next 0x430d50).
 
 #include "pch.h"
 #include <algorithm>
@@ -1917,5 +1917,251 @@ namespace
 		Activate(cow_wall, true);
 		Msg(a_gang, 60, 0.0f);
 		Activate(s_ramp05, false);
+	}
+
+	// ---- the cornfield sinks corn_sink_1..3 (0x430368 - 0x4309a4) ----
+	int g_448bc0 = 0, g_448bc4 = 0, g_448bc8 = 0; // the crop circles' steps (large, medium, small)
+	int g_441b18[5] = {100000, 200000, 300000, 400000, 500000};
+	int g_441b48[5] = {200000, 400000, 800000, 800000, 800000};
+	int g_441b78[5] = {50000, 75000, 100000, 125000, 150000};
+	component_tag<TSound>* g_443cec[9] = {&wave65, &wave66, &wave67, &wave68, &wave65, &wave66, &wave67, &wave68,
+	                                      &wave65};
+
+	void ChoiceFloatersOff()
+	{
+		if (g_448a74)
+		{
+			FloaterRelease(g_448a74);
+			FloaterRelease(g_448a78);
+			FloaterRelease(g_448a7c);
+		}
+		g_448a74 = g_448a78 = g_448a7c = 0;
+	}
+
+	// 0x430368: the choice after a new ball: corn_sink_1 75,000, corn_sink_3 250,000, corn_sink_2 multiball (or the
+	// extra ball) and 500,000; then the next mission, out of ship_exit_sink
+	void CornChoice(TPinballComponent* comp)
+	{
+		auto t = Table();
+		if (comp == corn_sink_1.GetComponent())
+		{
+			Play(wave17);
+			ScoreHit(comp, 75000);
+			Msg(v_lite65, 28, 0.0f);
+		}
+		else if (comp == corn_sink_2.GetComponent())
+		{
+			if (g_448a6c == 2)
+			{
+				Play(wave27);
+				t->ExtraBalls = 1;
+				Msg(v_lite65, 27, 0.0f);
+			}
+			else
+			{
+				Play(wave28);
+				t->MultiballCount++;
+				Msg(s_sink02, 67, -1.0f);
+				if (BallSaveLeft() < 4.0f)
+					BallSave(4.0f);
+				Msg(v_lite65, 28, 0.0f);
+			}
+			ScoreHit(comp, 500000);
+		}
+		else if (comp == corn_sink_3.GetComponent())
+		{
+			Play(wave17);
+			ScoreHit(comp, 250000);
+			Msg(v_lite65, 28, 0.0f);
+		}
+		ChoiceFloatersOff();
+		g_448a6c = 0;
+		MissionCode(101, nullptr);
+		Msg(ship_exit_sink, 67, -1.0f);
+	}
+
+	int CropCircle(int& step, const int* values, int textId, TPinballComponent* comp)
+	{
+		auto points = values[step];
+		if (++step > 4)
+			step = 4;
+		char text[256];
+		snprintf(text, sizeof text, Text(textId).c_str(), static_cast<long>(points * g_448a80));
+		Box(4, text, Forever);
+		return ScoreHit(comp, points);
+	}
+
+	// 0x430510 - Make Crop Circles: small (corn_sink_3), medium (corn_sink_2, its fourth the extra ball), large
+	void CropCircles(TPinballComponent* comp)
+	{
+		auto t = Table();
+		if (comp == corn_sink_3.GetComponent())
+		{
+			Play(wave47);
+			CropCircle(g_448bc8, g_441b78, 3131, comp); // Small Crop Circle: %ld points
+		}
+		else if (comp == corn_sink_2.GetComponent())
+		{
+			Play(wave48);
+			if (g_448bc4 < 3 || t->ExtraBalls)
+				CropCircle(g_448bc4, g_441b48, 3130, comp); // Medium
+			else
+			{
+				t->ExtraBalls = 1;
+				Msg(v_lite65, 27, 0.0f);
+				g_448bc4 = 3;
+			}
+		}
+		else
+		{
+			Play(wave49);
+			CropCircle(g_448bc0, g_441b18, 3129, comp); // Large
+		}
+		Msg(s_sink02, 67, -1.0f);
+	}
+
+	void BuzzNext() // 0x43079c - Take a Joy Ride: corn_sink_3 buzzes the next thing (texts 3218-3226), 50,000
+	{
+		Play(*g_443cec[g_448b14]);
+		Emit(1, corn_sink_3.GetComponent(), Text(3218 + g_448b14), 5.0f);
+		ScoreHit(corn_sink_3.GetComponent(), 50000);
+		if (++g_448b14 > 8)
+			g_448b14 = 0;
+		Msg(s_sink02, 67, -1.0f);
+	}
+
+	// 0x430868: corn_sink_1 20,000, corn_sink_3 75,000; corn_sink_2 starts the mission (one ball), adds 15 s to a
+	// running one, else 75,000 and the jackpot; out of ship_exit_sink after 2.43 s
+	void CornSink(TPinballComponent* comp)
+	{
+		Play(wave17);
+		if (comp == corn_sink_1.GetComponent())
+			ScoreHit(comp, 20000);
+		else if (comp == corn_sink_3.GetComponent())
+			ScoreHit(comp, 75000);
+		else if (comp == corn_sink_2.GetComponent())
+		{
+			if (g_448a70)
+			{
+				auto left = TimeLeft(g_448ad8);
+				KillTimer(g_448ad8);
+				g_448ad8 = timer::set(left + 15.0f, nullptr, MissionTimeUp);
+			}
+			else if (Table()->MultiballCount == 1)
+				MissionCode(102, nullptr);
+			else
+			{
+				ScoreHit(comp, 75000);
+				AddJackpot(comp, 75000);
+			}
+		}
+		Msg(ship_exit_sink, 67, 2.43f);
+	}
+
+	void ExtraBallCollect() // 0x43095c
+	{
+		Table()->ExtraBalls = 1;
+		g_448bac = 0;
+		Msg(v_lite65, 27, 0.0f);
+		Msg(ship_exit_sink, 67, -1.0f);
+	}
+
+	// 0x4309a4 - corn_sink_1..3; a new ball offers the choice: 250,000 / 75,000 / multiball (the extra ball on the
+	// last ball)
+	void Rule_4309a4(MessageCode code, TPinballComponent* caller)
+	{
+		auto c = static_cast<int>(code);
+		if (c == 76)
+		{
+			if (g_448a6c)
+				CornChoice(caller);
+			else if (g_448a70 && g_44353c == 0)
+				CropCircles(caller);
+			else if (g_448a70 && g_44353c == 3)
+			{
+				if (caller == corn_sink_3.GetComponent())
+					BuzzNext();
+				else
+					CornSink(caller);
+			}
+			else if (g_448bac && caller == corn_sink_2.GetComponent())
+				ExtraBallCollect();
+			else
+				CornSink(caller);
+		}
+		else if (c == 1017)
+		{
+			ChoiceFloatersOff();
+			Msg(v_lite66, 4, 0.0f);
+			g_448a74 = EmitId(1, corn_sink_3.GetComponent(), 3264, Forever); // [ 250,000
+			g_448a7c = EmitId(1, corn_sink_1.GetComponent(), 3263, Forever); // [ 75,000
+			g_448a6c = 1;
+			auto t = Table();
+			if (t->BallCount == 1 && !t->ExtraBalls && !g_448bb0) // +0x155
+			{
+				g_448a6c = 2;
+				Msg(v_lite65, 4, 0.0f);
+				g_448a78 = EmitId(1, corn_sink_2.GetComponent(), 3109, Forever); // [Extra Ball
+			}
+			else
+				g_448a78 = EmitId(1, corn_sink_2.GetComponent(), 3006, Forever); // [ Multiball
+			g_448bc8 = g_448bc4 = g_448bc0 = 0;
+		}
+	}
+
+	// ---- the bonus hold lights v_lite69..67 (0x430b74 - 0x430d50) ----
+	int g_448bcc = 0;
+	int g_448ac0 = 0; // the bonus held
+
+	int HoldLit() // 0x430b74
+	{
+		int lit = 0;
+		if (Msg(v_lite69, 2, 0.0f))
+			lit++;
+		if (Msg(v_lite68, 2, 0.0f))
+			lit++;
+		if (Msg(v_lite67, 2, 0.0f))
+			lit++;
+		return lit;
+	}
+
+	void HoldFade(int, void*) // 0x430bc8: every 25 s one goes out
+	{
+		auto lit = HoldLit();
+		if (lit == 1)
+			Msg(v_lite69, 28, 0.0f);
+		else if (lit == 2)
+			Msg(v_lite68, 28, 0.0f);
+		else if (lit == 3)
+			Msg(v_lite67, 28, 0.0f);
+		g_448bcc = lit >= 2 ? timer::set(25.0f, nullptr, HoldFade) : 0;
+	}
+
+	void HoldHit(TPinballComponent* comp) // 0x430c48: the third holds the bonus
+	{
+		auto lit = HoldLit();
+		if (lit == 0)
+		{
+			Play(wave29);
+			Msg(v_lite69, 27, 0.0f);
+		}
+		else if (lit == 1)
+		{
+			Play(wave29);
+			Msg(v_lite68, 27, 0.0f);
+			BoxText(4, 3245, 5.0f); // Once More to Hold Bonus
+		}
+		else if (lit == 2)
+		{
+			Play(wave30);
+			Msg(v_lite67, 27, 0.0f);
+			g_448ac0 = 1;
+			BoxText(4, 3111, 5.0f); // Bonus Held
+		}
+		else
+			Play(wave29);
+		KillTimer(g_448bcc);
+		g_448bcc = timer::set(25.0f, nullptr, HoldFade);
+		ScoreIndex(comp, lit);
 	}
 }
