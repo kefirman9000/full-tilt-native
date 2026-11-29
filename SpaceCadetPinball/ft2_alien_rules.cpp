@@ -2,7 +2,7 @@
 //
 // Conventions as ft2_hero.cpp: each function carries its original address, data globals keep their address in
 // their name (g_448a70), messages are written in Full Tilt 2 numbers through Msg() (ft2/ft1_engine.md).
-// Translated so far: 0x42c418 - 0x430c48 (the rest follows in address order: next 0x430d50).
+// Translated so far: 0x42c418 - 0x431570 (the rest follows in address order: next 0x431608).
 
 #include "pch.h"
 #include <algorithm>
@@ -2163,5 +2163,223 @@ namespace
 		KillTimer(g_448bcc);
 		g_448bcc = timer::set(25.0f, nullptr, HoldFade);
 		ScoreIndex(comp, lit);
+	}
+
+	void Rule_430d50(MessageCode code, TPinballComponent* caller) // the bonus hold ramp: FT2 88
+	{
+		auto c = static_cast<int>(code);
+		if (c == 88)
+			HoldHit(caller);
+		else if (c == 1017)
+		{
+			KillTimer(g_448bcc);
+			Msg(v_lite69, 28, 0.0f);
+			Msg(v_lite68, 28, 0.0f);
+			Msg(v_lite67, 28, 0.0f);
+		}
+	}
+
+	void Rule_430dc4(MessageCode code, TPinballComponent*) // out of ship_exit_sink
+	{
+		if (static_cast<int>(code) == 76)
+			Msg(ship_exit_sink, 67, -1.0f);
+	}
+
+	// ---- the spacecraft lock on s_ramp15 (0x430de4 - 0x43120c) ----
+	int g_448ab0 = 0;
+	int g_448bd4 = 0; // the lock lights' timer
+	component_tag<TSound>* g_443d1c[5] = {&wave33, &wave34, &wave35, &wave36, &wave37};
+
+	// 0x430de4: the landing - as many points as gear lowered, the cow's fate (texts 3113-3117); the lock opens; the
+	// gear comes back from the sockets
+	void Landing()
+	{
+		int lit = 0;
+		for (auto light : g_443588)
+			if (Msg(*light, 2, 0.0f))
+				lit++;
+		ScoreIndex(s_ramp15.GetComponent(), lit);
+		BoxText(4, 3113 + lit, Forever);
+		Play(*g_443d1c[lit]);
+		Fn4302f0();
+		int sockets[4];
+		for (int i = 0; i < 4; i++)
+			sockets[i] = Field(*g_443568[i]);
+		for (int i = 0; i < 4; i++)
+		{
+			Field(*g_443578[i]) = sockets[i] ? 1 : 0;
+			Msg(*g_443588[i], sockets[i] ? 27 : 28, 0.0f);
+		}
+		if (sockets[0] && sockets[1] && sockets[2] && sockets[3])
+			Msg(v_lite83, 27, 0.0f);
+		g_448ae4 = 1;
+		g_448ab0 = 1;
+	}
+
+	void LockDecay(int, void*) // 0x430fe8: every 30 s the lock steps back
+	{
+		if (g_448ae4 == 2)
+		{
+			Msg(v_lite72, 28, 0.0f);
+			g_448ae4 = 1;
+		}
+		else if (g_448ae4 == 3)
+		{
+			Msg(v_lite71, 28, 0.0f);
+			g_448ae4 = 2;
+		}
+		else if (g_448ae4 == 4)
+		{
+			Msg(v_lite70, 28, 0.0f);
+			g_448ae4 = 3;
+		}
+		g_448bd4 = g_448ae4 >= 1 && g_448ae4 <= 3 ? timer::set(30.0f, nullptr, LockDecay) : 0;
+	}
+
+	// 0x431088: a shot into the open lock: 75,000 / 150,000 / 300,000, then 600,000 and a 30 s ball save
+	void LockShot()
+	{
+		switch (g_448ae4)
+		{
+		case 0:
+			Box(4, "There has been a mistake...", Forever);
+			break;
+		case 1:
+			Play(wave31);
+			Msg(v_lite72, 27, 0.0f);
+			ScoreHit(v_lite72.GetComponent(), 75000);
+			break;
+		case 2:
+			Play(wave31);
+			Msg(v_lite71, 27, 0.0f);
+			ScoreHit(v_lite71.GetComponent(), 150000);
+			break;
+		case 3:
+			Play(wave31);
+			Msg(v_lite70, 27, 0.0f);
+			ScoreHit(v_lite71.GetComponent(), 300000); // (at v_lite71 in the original)
+			break;
+		case 4:
+			Play(wave32);
+			BallSave(30.0f);
+			ScoreHit(s_ramp15.GetComponent(), 600000);
+			break;
+		default:
+			break;
+		}
+		KillTimer(g_448bd4);
+		if (g_448ae4 >= 1 && g_448ae4 <= 4)
+		{
+			g_448bd4 = timer::set(30.0f, nullptr, LockDecay);
+			if (++g_448ae4 > 4)
+				g_448ae4 = 4;
+		}
+		else if (g_448ae4 > 4)
+			g_448ae4 = 1;
+	}
+
+	// 0x43120c - s_ramp15 (FT2 88): with no mission the next is chosen; the Re-assemble release; in the Joy Ride
+	// 25,000; else the landing or the lock
+	void Rule_43120c(MessageCode code, TPinballComponent* caller)
+	{
+		auto c = static_cast<int>(code);
+		if (c == 88)
+		{
+			if (!g_448a70)
+			{
+				if (g_44353c >= 0 && g_44353c <= 4)
+					Msg(*g_443554[g_44353c], 28, 0.0f);
+				MissionChoose();
+			}
+			else if (g_448b84)
+			{
+				ReassembleHit(c, caller);
+				return;
+			}
+			else if (g_44353c == 3)
+			{
+				Play(wave31);
+				ScoreHit(caller, 25000);
+				return;
+			}
+			if (g_448ae4)
+				LockShot();
+			else
+				Landing();
+		}
+		else if (c == 1017)
+		{
+			g_448b84 = 0;
+			Fn430328();
+			Msg(v_lite83, 28, 0.0f);
+			g_448ae4 = 0;
+			for (auto spot : g_443578)
+				Field(*spot) = 0;
+			for (auto light : g_443588)
+				Msg(*light, 28, 0.0f);
+			KillTimer(g_448bd4);
+			Msg(v_lite72, 28, 0.0f);
+			Msg(v_lite71, 28, 0.0f);
+			Msg(v_lite70, 28, 0.0f);
+		}
+	}
+
+	// ---- the extra ball lights v_lite77..79 (0x4313c0 - 0x43147c) ----
+	int g_448bd8 = 0;
+
+	int ExtraLit() // 0x4313c0
+	{
+		return (LightLit(v_lite77) ? 1 : 0) + (LightLit(v_lite78) ? 1 : 0) + (LightLit(v_lite79) ? 1 : 0);
+	}
+
+	void ExtraFade(int, void*) // 0x4313fc: every 20 s one goes out
+	{
+		auto lit = ExtraLit();
+		if (lit == 1)
+			Msg(v_lite79, 28, 0.0f);
+		else if (lit == 2)
+			Msg(v_lite78, 28, 0.0f);
+		else if (lit == 3)
+			Msg(v_lite77, 28, 0.0f);
+		g_448bd8 = lit >= 2 ? timer::set(20.0f, nullptr, ExtraFade) : 0;
+	}
+
+	void ExtraHit(TPinballComponent* comp) // 0x43147c: the third lights the extra ball
+	{
+		auto lit = ExtraLit();
+		if (lit == 0)
+		{
+			Play(wave38);
+			Msg(v_lite79, 27, 0.0f);
+		}
+		else if (lit == 1)
+		{
+			Play(wave38);
+			Msg(v_lite78, 27, 0.0f);
+		}
+		else if (lit == 2)
+		{
+			Play(wave39);
+			Msg(v_lite77, 27, 0.0f);
+			Msg(v_lite65, 27, 0.0f);
+			Table()->ExtraBalls = 1;
+		}
+		else
+			Play(wave38);
+		KillTimer(g_448bd8);
+		g_448bd8 = timer::set(20.0f, nullptr, ExtraFade);
+		ScoreIndex(comp, lit);
+	}
+
+	// 0x431570 - Take a Joy Ride on s_ramp13: the next celebrity stop (texts 3236-3244), 50,000
+	int g_448bdc = 0;
+
+	void CelebrityNext()
+	{
+		Play(wave65);
+		Emit(1, s_ramp13.GetComponent(), Text(3236 + g_448bdc), 5.0f);
+		ScoreHit(s_ramp13.GetComponent(), 50000);
+		if (++g_448bdc > 8)
+			g_448bdc = 0;
 	}
 }
