@@ -2,7 +2,7 @@
 //
 // Conventions as ft2_hero.cpp / ft2_alien_rules.cpp: each function carries its original address, data globals keep
 // their address in their name, messages are written in Full Tilt 2 numbers through Msg() (ft2/ft1_engine.md).
-// Translated so far: 0x42c500 - 0x42f0f0 (the rest follows in address order).
+// Translated so far: 0x42c500 - 0x42f7bc (the rest follows in address order).
 
 #include "pch.h"
 #include <algorithm>
@@ -1384,5 +1384,285 @@ namespace
 	{
 		Play(wave12);
 		KillTimer(g_4450d0);
+	}
+
+	// ---- the tower, the ramps and the lanes (0x42f118 - 0x42fa14) ----
+	int g_4450cc = 50000;
+	int g_445080 = 2000;   // a brain's IQ point
+	int g_445084 = 75000;
+	bool BrainTake(int place); // 0x431570: the place's next brain when better (Steal Brain)
+	void Graveyard(int place); // 0x431800
+	bool FlaskTake(int element); // 0x431ca4
+	void Fn431280();       // 0x431280
+
+	// 0x42f118 - tower_sink: the lightning rod (50,000); Steal Brain's tower brain; in Bring Monster to Life the
+	// lightning, and the brain when it is the one; out of igor_sink
+	void Rule_42f118(MessageCode code, TPinballComponent* caller)
+	{
+		auto c = static_cast<int>(code);
+		float hold = 1.0f;
+		if (c == 76)
+		{
+			switch (St.Experiment)
+			{
+			case 0:
+			case 1:
+			case 2:
+			case 4:
+				ScoreHit(caller, g_4450cc);
+				SeqFirst(Seq4450ac);
+				SeqRun(Seq4450ac, 5);
+				Play(wave14);
+				EmitId(tower_sink.GetComponent(), 3012, 2.5f); // Lightning Rod Activated!
+				break;
+			case 3:
+				if (BrainTake(3))
+				{
+					Play(wave55);
+					ScoreHit(caller, g_445080 * St.s44);
+				}
+				else
+					ScoreHit(caller, 400000);
+				break;
+			case 5:
+				SeqFirst(Seq4450ac);
+				SeqRun(Seq4450ac, 5);
+				Play(wave14);
+				if (BrainPlace() == 1)
+				{
+					BrainFound(2);
+					hold = 9.0f;
+				}
+				break;
+			default:
+				break;
+			}
+			CopyTag();
+			Msg(igor_sink, 67, hold);
+			KillTimer(g_4450d0);
+			g_4450d0 = timer::set(1.0f, nullptr, TowerSound);
+		}
+		else if (c == 1017)
+		{
+			KillTimer(g_4450d0);
+			SeqOff(Seq4450ac);
+		}
+	}
+
+	void Rule_42f2bc(MessageCode code, TPinballComponent*) // ball_recapture_device
+	{
+		if (static_cast<int>(code) != 76)
+			return;
+		CopyTag();
+		Msg(ball_recapture_device, 67, 0.25f);
+	}
+
+	void FlaskSink(); // 0x4324bc
+
+	void Rule_42f2e4(MessageCode code, TPinballComponent*) // flask_sink
+	{
+		if (static_cast<int>(code) == 76)
+			FlaskSink();
+	}
+
+	void Rule_42f2f8(MessageCode code, TPinballComponent*) // teleport_exit_oneway: its gate swings
+	{
+		if (static_cast<int>(code) != 76)
+			return;
+		Msg(teleport_exit_oneway_animation, 59, 4.0f);
+		Msg(teleport_exit_oneway_animation, 60, 0.0f);
+	}
+
+	int g_4450d4 = 25000, g_4450d8 = 25000, g_4450dc = 10000, g_4450e0 = 10000;
+
+	void Rule_42f330(MessageCode code, TPinballComponent* caller) // left_outlane: the recapture device arms
+	{
+		if (static_cast<int>(code) != 76)
+			return;
+		ScoreHit(caller, g_4450d4);
+		Play(wave20);
+		if (PartBusy(recapture_ball_light))
+		{
+			Msg(ball_recapture_activated_light01, 4, 0.0f);
+			Msg(ball_recapture_activated_light02, 4, 0.0f);
+		}
+	}
+
+	void Rule_42f394(MessageCode code, TPinballComponent* caller) // right_outlane
+	{
+		if (static_cast<int>(code) != 76)
+			return;
+		ScoreHit(caller, g_4450d8);
+		Play(wave20);
+	}
+
+	// 0x42f3c4 / 0x42f478: the returns light their activation light; both lit light the recapture ball light
+	void ReturnLane(TPinballComponent* caller, int points, component_tag_base& mine)
+	{
+		ScoreHit(caller, points);
+		if (PartBusy(recapture_activation_light01) && PartBusy(recapture_activation_light02))
+		{
+			Msg(recapture_activation_light01, 17, 0.0f);
+			Msg(recapture_activation_light02, 17, 0.0f);
+			Msg(recapture_ball_light, 17, 1.0f);
+			Play(wave19);
+		}
+		else
+		{
+			Msg(mine, 17, 1.0f);
+			Play(wave18);
+		}
+	}
+
+	void Rule_42f3c4(MessageCode code, TPinballComponent* caller) // left_return
+	{
+		if (static_cast<int>(code) == 76)
+			ReturnLane(caller, g_4450dc, recapture_activation_light02);
+	}
+
+	void Rule_42f478(MessageCode code, TPinballComponent* caller) // right_return
+	{
+		if (static_cast<int>(code) == 76)
+			ReturnLane(caller, g_4450e0, recapture_activation_light01);
+	}
+
+	// 0x42f52c - mercury_ramp (FT2 86): plasma d; Steal Brain's Farm brain (or 40,000)
+	void Rule_42f52c(MessageCode code, TPinballComponent* caller)
+	{
+		if (static_cast<int>(code) != 86)
+			return;
+		PlasmaD();
+		if (St.Experiment != 3)
+			return;
+		if (BrainTake(0))
+		{
+			Play(wave52);
+			ScoreHit(caller, g_445080 * St.s44);
+		}
+		else
+			ScoreHit(caller, 40000);
+	}
+
+	// The ramp combos: with the combo light still on, the next value (to the fourth), else the base; 10 s more
+	void RampCombo(TPinballComponent* caller, component_tag_base& light, int& step, int base, const int* values)
+	{
+		if (PartBusy(light))
+		{
+			ScoreHit(caller, values[std::max(0, std::min(step, 3))]);
+			if (step < 3)
+				step++;
+		}
+		else
+		{
+			ScoreHit(caller, base);
+			step = 0;
+		}
+		Msg(light, 9, 10.0f);
+	}
+
+	int g_4450f4 = 50000, g_4450f8[4] = {75000, 150000, 225000, 300000}, g_445108 = 0;
+	int g_44510c = 40000, g_445110[4] = {80000, 120000, 160000, 200000}, g_445120 = 0;
+
+	// 0x42f594 - element_b_ramp (FT2 86): plasma a; in Mix Elixir Lecithin for the flask and the combo; Steal
+	// Brain's Morgue brain (or 130,000); the graveyard's part
+	void Rule_42f594(MessageCode code, TPinballComponent* caller)
+	{
+		auto c = static_cast<int>(code);
+		if (c == 1017)
+		{
+			g_445108 = 0;
+			return;
+		}
+		if (c != 86)
+			return;
+		PlasmaA();
+		switch (St.Experiment)
+		{
+		case 0:
+			if (FlaskTake(1))
+			{
+				EmitId(element_b_ramp.GetComponent(), 3007, 2.5f); // Lecithin
+				Play(wave69);
+			}
+			else
+				Play(wave22);
+			RampCombo(caller, element_b_combo_light, g_445108, g_4450f4, g_4450f8);
+			break;
+		case 3:
+			if (BrainTake(1))
+			{
+				Play(wave53);
+				ScoreHit(caller, g_445080 * St.s44);
+			}
+			else
+				ScoreHit(caller, 130000);
+			break;
+		case 4:
+			Graveyard(1);
+			break;
+		case 1:
+		case 2:
+		case 5:
+			Play(wave22);
+			ScoreHit(caller, g_4450f4);
+			break;
+		default:
+			break;
+		}
+	}
+
+	// 0x42f7bc - element_c_ramp (FT2 86): plasma b; Yttrium and the combo; in Fight Angry Mob 75,000; Steal
+	// Brain's Joe's Brain (or 210,000); the graveyard's part
+	void Rule_42f7bc(MessageCode code, TPinballComponent* caller)
+	{
+		auto c = static_cast<int>(code);
+		if (c == 1017)
+		{
+			g_445120 = 0;
+			return;
+		}
+		if (c != 86)
+			return;
+		PlasmaB();
+		switch (St.Experiment)
+		{
+		case 0:
+			if (FlaskTake(2))
+			{
+				EmitId(element_c_ramp.GetComponent(), 3008, 2.5f); // Yttrium
+				Play(wave69);
+			}
+			else
+				Play(wave24);
+			RampCombo(caller, element_c_combo_light, g_445120, g_44510c, g_445110);
+			break;
+		case 1:
+			if (!St.s40)
+			{
+				Fn431280();
+				Play(wave43);
+			}
+			ScoreHit(caller, g_445084);
+			break;
+		case 3:
+			if (BrainTake(2))
+			{
+				Play(wave54);
+				ScoreHit(caller, g_445080 * St.s44);
+			}
+			else
+				ScoreHit(caller, 210000);
+			break;
+		case 4:
+			Graveyard(2);
+			break;
+		case 2:
+		case 5:
+			Play(wave24);
+			ScoreHit(caller, g_44510c);
+			break;
+		default:
+			break;
+		}
 	}
 }
