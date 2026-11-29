@@ -2,7 +2,7 @@
 //
 // Conventions as ft2_hero.cpp: each function carries its original address, data globals keep their address in
 // their name (g_448a70), messages are written in Full Tilt 2 numbers through Msg() (ft2/ft1_engine.md).
-// Translated so far: 0x42c418 - 0x42e1ac (the rest follows in address order: next 0x42e208).
+// Translated so far: 0x42c418 - 0x42e510 (the rest follows in address order: next 0x42e82c).
 
 #include "pch.h"
 #include <algorithm>
@@ -1019,5 +1019,171 @@ namespace
 			if (i < 6)
 				Msg(*g_443b64[i], 28, 0.0f);
 		}
+	}
+
+	// ---- Re-assemble Abductee (0x42e208 - 0x42e510): the nine drop targets are body parts ----
+	int g_448b68[6] = {};            // each part: 0 missing, 1 found, 2 a wrong one (a drop07..05 part)
+	int g_448b80 = 0;                // the tracking device (s_sink02)
+	int g_448b84 = 0, g_448b88 = 0;  // all found / a wrong part among them
+	int g_448b8c = 0;                // the release timer
+
+	void BodyFloatersOff() // 0x42e208
+	{
+		for (auto& d : g_443ae0)
+			if (d.Floater)
+				FloaterRelease(d.Floater);
+	}
+
+	void BodyParts() // 0x42e238: each target names its part (texts 3246-3254); v_lite55..50 flash
+	{
+		DropsUp();
+		for (int i = 0; i < 9; i++)
+			g_443ae0[i].Floater = Emit(1, g_443ae0[i].Target->GetComponent(), Text(3246 + i), Forever);
+		for (auto light : g_443b64)
+			Msg(*light, 4, 0.0f);
+	}
+
+	void ReassembleStart() // 0x42e31c
+	{
+		Play(wave77);
+		BodyParts();
+		for (auto& p : g_448b68)
+			p = 0;
+		g_448b88 = 0;
+		g_448b84 = 0;
+		g_448b80 = 0;
+	}
+
+	void ReassembleEnd() // 0x42e35c
+	{
+		GroupMsg(loop_lights, 40, 0.5f);
+		GroupMsg(loop_lights, 28, 0.0f);
+		GroupMsg(landing_lights, 40, 0.5f);
+		GroupMsg(landing_lights, 28, 0.0f);
+		DropsUp();
+	}
+
+	// 0x42e3b8: body part n hit by comp: the first six 100,000 (once), the last three are wrong parts (50,000)
+	void BodyPartHit(TPinballComponent* comp, int n)
+	{
+		auto& d = g_443ae0[n];
+		bool first = false;
+		if (comp == d.Target->GetComponent())
+		{
+			if (d.Floater)
+				FloaterRelease(d.Floater);
+			if (Field(*d.Target) == 0)
+			{
+				Field(*d.Target) = 1;
+				first = true;
+			}
+			if (n < 6)
+				Msg(*g_443b64[n], 27, 0.0f);
+		}
+		if (!first)
+			return;
+		if (n < 6)
+		{
+			Play(wave78);
+			if (g_448b68[n] != 2)
+			{
+				g_448b68[n] = 1;
+				ScoreHit(comp, 100000);
+			}
+		}
+		else
+		{
+			Play(wave80);
+			ScoreHit(comp, 50000);
+			if (n == 6)
+				g_448b68[2] = 2;
+			else if (n == 7)
+				g_448b68[0] = 2;
+			else if (n == 8)
+				g_448b68[5] = 2;
+		}
+	}
+
+	void ReleaseDone(int, void*) // 0x42e4d8: the jackpot at the landing
+	{
+		GroupMsg(loop_lights, 28, 0.0f);
+		ScoreHit(s_ramp15.GetComponent(), Table()->JackpotScore);
+		g_448b8c = 0;
+	}
+
+	void TrackingDevice(TPinballComponent* comp)
+	{
+		g_448b80 = 1;
+		BoxText(4, 3257, Forever); // Tracking Device
+		ScoreHit(comp, 250000);
+		Msg(s_sink02, 67, -1.0f);
+	}
+
+	// 0x42e510: with the body whole, s_ramp15 releases the abductee (jackpot + 500,000), s_ramp13 keeps him
+	// ("Eat for Lunch", the same); s_sink02 is the tracking device; the parts count up
+	void ReassembleHit(int, TPinballComponent* comp)
+	{
+		if (g_448b84)
+		{
+			if (comp == s_ramp15.GetComponent())
+			{
+				GroupMsg(loop_lights, 40, 0.0f);
+				GroupMsg(loop_lights, 28, 0.0f);
+				GroupMsg(loop_lights, 4, 0.5f);
+				g_448b8c = timer::set(2.0f, nullptr, ReleaseDone);
+				BoxText(4, 3281, Forever); // Release Abductee
+				Play(wave83);
+				ScoreHit(comp, Table()->JackpotScore + 500000);
+				Table()->JackpotScore = 1000000;
+				AddJackpot(nullptr, 0);
+				MissionDone();
+				MissionChoose();
+			}
+			else if (comp == s_ramp13.GetComponent())
+			{
+				BoxText(4, 3256, Forever); // Eat for Lunch
+				Play(wave82);
+				ScoreHit(comp, Table()->JackpotScore + 500000);
+				Table()->JackpotScore = 1000000;
+				AddJackpot(nullptr, 0);
+				MissionDone();
+				MissionChoose();
+			}
+			else if (comp == s_sink02.GetComponent())
+				TrackingDevice(comp);
+			return;
+		}
+		if (comp == s_sink02.GetComponent())
+			TrackingDevice(comp);
+		for (int n = 0; n < 9; n++)
+			BodyPartHit(comp, n);
+		g_448b84 = 1;
+		g_448b88 = 0;
+		for (auto p : g_448b68)
+		{
+			if (!p)
+				g_448b84 = 0;
+			if (p == 2)
+				g_448b88 = 1;
+		}
+		if (!g_448b84)
+			return;
+		if (g_448b88)
+		{
+			Play(wave86);
+			ScoreHit(comp, 200000);
+		}
+		else
+		{
+			Play(wave85);
+			ScoreHit(comp, 400000);
+		}
+		BodyFloatersOff();
+		EmitId(1, s_ramp15.GetComponent(), 3281, 5.0f); // Release Abductee
+		EmitId(1, s_ramp13.GetComponent(), 3282, 5.0f); // Keep Abductee
+		Msg(v_lite79, 1, 0.0f);
+		GroupMsg(loop_lights, 33, 0.5f);
+		Msg(v_lite72, 1, 0.0f);
+		GroupMsg(landing_lights, 33, 0.5f);
 	}
 }
