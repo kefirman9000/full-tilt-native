@@ -2,7 +2,7 @@
 //
 // Conventions as ft2_hero.cpp: each function carries its original address, data globals keep their address in
 // their name (g_448a70), messages are written in Full Tilt 2 numbers through Msg() (ft2/ft1_engine.md).
-// Translated so far: 0x42c418 - 0x42d3f8 (the rest follows in address order).
+// Translated so far: 0x42c418 - 0x42e1ac (the rest follows in address order: next 0x42e208).
 
 #include "pch.h"
 #include <algorithm>
@@ -239,6 +239,16 @@ namespace
 		auto points = (comp ? comp->get_scoring(index) : 0) * g_448a80;
 		ft2_floaters::EmitScore(comp, points); // 0x4018ec
 		return AddScore(points);
+	}
+
+	int Emit(int style, TPinballComponent* comp, const std::string& text, float seconds) // 0x401588 wrappers
+	{
+		return ft2_floaters::EmitText(style, comp, text.c_str(), 0, 0, seconds);
+	}
+
+	int EmitId(int style, TPinballComponent* comp, int textId, float seconds) // 0x401874 (style 1)
+	{
+		return ft2_floaters::EmitTextId(style, comp, textId, 0, 0, seconds);
 	}
 
 	int ScoreHit(TPinballComponent* comp, int points) // 0x42c768 add_score
@@ -836,6 +846,178 @@ namespace
 				g_448b24 = 0;
 			}
 			KillTimer(g_448b58);
+		}
+	}
+
+	// ---- the bumpers a_bmpr01..04 and the slingshots (0x42dd74, 0x42ded4) ----
+	int g_448b20 = 0;  // bumper hits towards the tractor beam
+	int g_448b5c = 0;  // the bumpers' value (0x440f00)
+	int g_440f00[5] = {1500, 3000, 4500, 6000, 7500};
+
+	// 0x42dd74: in single-ball play with no mission and nothing carried, the 11th hit says so, the 12th opens
+	// s_kout01 (the tractor beam)
+	void Rule_42dd74(MessageCode code, TPinballComponent* caller)
+	{
+		auto c = static_cast<int>(code);
+		if (c == 76)
+		{
+			Play(wave01);
+			ScoreHit(caller, g_440f00[std::min(g_448b5c, 4)]);
+			AddJackpot(caller, 2000);
+			if (g_448a70 || g_448b24 || Table()->MultiballCount != 1)
+				return;
+			if (++g_448b20 == 11)
+				EmitId(1, a_cover.GetComponent(), 3001, 5.0f); // Bumpers Activate Tractor Beam
+			else if (g_448b20 == 12)
+			{
+				g_448b20 = 0;
+				Activate(s_kout01, true);
+				Msg(a_cover, 28, 0.0f);
+				Msg(v_lite80, 27, 0.0f);
+			}
+		}
+		else if (c == 1017)
+		{
+			g_448b20 = 0;
+			g_448b5c = 0;
+			Activate(s_kout01, false);
+			// +0x6d = 1: the kickout's own flag (kept by the engine part)
+			Msg(a_cover, 27, 0.0f);
+			Msg(v_lite80, 28, 0.0f);
+		}
+	}
+
+	void Rule_42ded4(MessageCode code, TPinballComponent* caller) // a_rebo01 / a_rebo02: 350 (0x440fa0)
+	{
+		if (static_cast<int>(code) != 76)
+			return;
+		Play(wave01);
+		ScoreHit(caller, 350);
+	}
+
+	// ---- targets that remember being hit (the tag's +0x8) (0x42df04, 0x42df4c) ----
+	int TargetDown(TPinballComponent* comp, component_tag_base& tag) // 0x42df04
+	{
+		if (!comp || comp == tag.GetComponent())
+			Field(tag) = 1;
+		return Field(tag);
+	}
+
+	void TargetUp(component_tag_base& tag) // 0x42df4c
+	{
+		Msg(tag, 56, 0.0f);
+		Field(tag) = 0;
+	}
+
+	// ---- Abduct Humans (0x42df88 - 0x42e088): 17 targets, each names someone abducted ----
+	struct Abductee
+	{
+		component_tag_base* Target;
+		component_tag_base* Light;
+		int Floater;
+	};
+	Abductee g_4439c4[17] = {
+		{&a_spot04, &v_lite74}, {&a_spot03, &v_lite73}, {&a_spot02, &v_lite75}, {&a_spot01, &v_lite76},
+		{&a_spot05, &v_lite97}, {&a_spot06, &v_lite98}, {&a_drop07, &v_lite94}, {&a_drop06, &v_lite95},
+		{&a_drop05, &v_lite96}, {&a_drop01, &recharge_lower_light}, {&a_drop02, &recharge_upper_light},
+		{&a_drop09, &v_lite55}, {&a_drop10, &v_lite54}, {&a_drop11, &v_lite53}, {&a_drop12, &v_lite52},
+		{&a_drop13, &v_lite51}, {&a_drop14, &v_lite50}};
+	int g_448b60 = 0;                                     // the crowd (0-4)
+	int g_448b64 = 0;                                     // abducted so far
+	int g_443aa4[5] = {3132, 3149, 3166, 3183, 3200};     // each crowd's names
+	component_tag<TSound>* g_443ab8[10] = {&wave51, &wave52, &wave53, &wave54, &wave55, &wave56, &wave57,
+	                                       &wave58, &wave59, &wave60};
+	int g_448ab4 = 0;
+
+	void AbductRound() // 0x42df88: all up, their lights flashing, the next crowd
+	{
+		for (auto& a : g_4439c4)
+		{
+			TargetUp(*a.Target);
+			Msg(*a.Light, 4, 0.0f);
+		}
+		if (++g_448b60 > 4)
+			g_448b60 = 0;
+	}
+
+	void AbductStart() // 0x42dff4
+	{
+		Play(wave50);
+		g_448b64 = 0;
+		JoyRideSave();
+		AbductRound();
+	}
+
+	void AbductNextRound() // 0x42e01c
+	{
+		Play(wave50);
+		AbductRound();
+	}
+
+	void AbductEnd() // 0x42e034
+	{
+		for (auto& a : g_4439c4)
+		{
+			TargetUp(*a.Target);
+			Msg(*a.Light, 28, 0.0f);
+			if (a.Floater)
+				FloaterRelease(a.Floater);
+		}
+		JoyRideRestore();
+	}
+
+	// 0x42e088: a target's first hit names the abductee; 20,000 + 2,000 each so far (up to 100,000); all 17: the
+	// next crowd
+	void AbductHit(int code, TPinballComponent* comp)
+	{
+		auto names = g_443aa4[g_448b60];
+		bool all = true, any = false;
+		if (code != 76)
+			return;
+		for (int i = 0; i < 17; i++)
+		{
+			auto& a = g_4439c4[i];
+			if (comp == a.Target->GetComponent() && Field(*a.Target) == 0)
+			{
+				Field(*a.Target) = 1;
+				any = true;
+				EmitId(1, comp, names + i, 5.0f);
+				Msg(*a.Light, 27, 0.0f);
+			}
+			if (Field(*a.Target) == 0)
+				all = false;
+		}
+		if (any)
+		{
+			Play(*g_443ab8[Rand() % 10]);
+			ScoreHit(comp, std::min(g_448b64 * 2000 + 20000, 100000));
+			g_448b64++;
+			g_448ab4++;
+		}
+		if (all)
+			AbductNextRound();
+	}
+
+	// 0x42e1ac: the drop banks up, their floaters gone, v_lite55..50 off
+	struct DropTarget
+	{
+		component_tag_base* Target;
+		component_tag_base* Light;
+		int Floater;
+	};
+	DropTarget g_443ae0[9] = {{&a_drop09}, {&a_drop10}, {&a_drop11}, {&a_drop12}, {&a_drop13}, {&a_drop14},
+	                          {&a_drop07}, {&a_drop06}, {&a_drop05}};
+	component_tag_base* g_443b64[6] = {&v_lite55, &v_lite54, &v_lite53, &v_lite52, &v_lite51, &v_lite50};
+
+	void DropsUp()
+	{
+		for (int i = 0; i < 9; i++)
+		{
+			TargetUp(*g_443ae0[i].Target);
+			if (g_443ae0[i].Floater)
+				FloaterRelease(g_443ae0[i].Floater);
+			if (i < 6)
+				Msg(*g_443b64[i], 28, 0.0f);
 		}
 	}
 }
