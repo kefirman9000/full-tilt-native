@@ -2,7 +2,7 @@
 //
 // Conventions as ft2_hero.cpp: each function carries its original address, data globals keep their address in
 // their name (g_448a70), messages are written in Full Tilt 2 numbers through Msg() (ft2/ft1_engine.md).
-// Translated so far: 0x42c418 - 0x42e510 (the rest follows in address order: next 0x42fb24).
+// Translated so far: 0x42c418 - 0x430328 (the rest follows in address order: next 0x430368).
 
 #include "pch.h"
 #include <algorithm>
@@ -15,6 +15,7 @@
 #include "ft2_boxes.h"
 #include "ft2_control.h"
 #include "ft2_floaters.h"
+#include "loader.h"
 #include "midi.h"
 #include "pb.h"
 #include "score.h"
@@ -1661,5 +1662,260 @@ namespace
 			ScoreHit(comp, 7500 * 2);
 		else
 			ScoreHit(comp, 7500);
+	}
+
+	// 0x42fb24 - a_spot01..04: the jackpot 5,000; Abduct Humans' rule, else the landing gear
+	void Rule_42fb24(MessageCode code, TPinballComponent* caller)
+	{
+		if (static_cast<int>(code) != 76)
+			return;
+		Play(wave07);
+		AddJackpot(caller, 5000);
+		if (g_44353c == 1 && g_448a70)
+			AbductHit(76, caller);
+		else
+			GearHit(caller);
+	}
+
+	// ---- a_spot05 / 06: the extra ball (0x42fb8c, 0x42fc60) ----
+	int g_448bac = 0; // the extra ball lit (v_lite65)
+	int g_448bb0 = 0;
+
+	void ExtraBallSpots(TPinballComponent* comp) // 0x42fb8c: both: 30,000 and the extra ball lit, once
+	{
+		auto a = TargetDown(comp, a_spot05);
+		auto b = TargetDown(comp, a_spot06);
+		if (a == 1)
+			Msg(v_lite97, 27, 0.0f);
+		if (b == 1)
+			Msg(v_lite98, 27, 0.0f);
+		if (a == 1 && b == 1 && !g_448bb0 && !g_448bac && !Table()->ExtraBalls)
+		{
+			Play(wave13);
+			ScoreHit(comp, 30000); // 0x44192c
+			Msg(v_lite65, 4, 0.0f);
+			g_448bac = 1;
+		}
+		else
+			ScoreHit(comp, 10000); // 0x441928
+	}
+
+	void Rule_42fc60(MessageCode code, TPinballComponent* caller)
+	{
+		auto c = static_cast<int>(code);
+		if (c == 76)
+		{
+			Play(wave13);
+			AddJackpot(caller, 5000);
+			if (g_44353c == 1 && g_448a70)
+				AbductHit(c, caller);
+			else
+				ExtraBallSpots(caller);
+		}
+		else if (c == 1017)
+		{
+			TargetUp(a_spot05);
+			TargetUp(a_spot06);
+			Msg(v_lite97, 28, 0.0f);
+			Msg(v_lite98, 28, 0.0f);
+			Msg(v_lite69, 4, 0.0f);
+			Msg(v_lite68, 4, 0.0f);
+			Msg(v_lite67, 4, 0.0f);
+			Msg(v_lite65, 28, 0.0f);
+			g_448bb0 = 0;
+			Box(8, "", Forever);
+			g_448bac = 0;
+		}
+	}
+
+	void Rule_42fd70(MessageCode code, TPinballComponent* caller) // the spinner: FT2 75, a turn
+	{
+		if (static_cast<int>(code) != 75)
+			return;
+		Play(wave45);
+		ScoreHit(caller, 1000); // 0x4419a0
+		AddJackpot(caller, 15000);
+	}
+
+	// ---- the stun magnet s_mag01 and stun_kickout (0x42fdb0 - 0x42ff6c) ----
+	int g_448bb4 = 0; // stunned
+	int g_448bb8 = 0; // the timer
+	component_tag_base* g_443cb4[8] = {&v_lite85, &v_lite86, &v_lite87, &v_lite88, &v_lite89, &v_lite90,
+	                                   &v_lite91, &v_lite92};
+
+	void StunOff() // 0x42fdb0
+	{
+		g_448bb4 = 0;
+		KillTimer(g_448bb8);
+		Msg(v_lite84, 28, 0.0f);
+		GroupMsg(stun_lights, 40, 0.0f);
+		GroupMsg(stun_lights, 28, 0.0f);
+		Msg(s_mag01, 78, 0.0f);
+		Msg(stun_kickout, 78, 0.0f);
+		Msg(v_lite94, 28, 0.0f);
+		Msg(v_lite95, 28, 0.0f);
+		Msg(v_lite96, 28, 0.0f);
+		TargetUp(a_drop07);
+		TargetUp(a_drop06);
+		TargetUp(a_drop05);
+	}
+
+	// 0x42ff6c: stun_kickout shoots at the stun light that is lit (its attribute 501 point), from its middle
+	void StunShoot()
+	{
+		auto kickout = dynamic_cast<TKickout*>(stun_kickout.GetComponent());
+		int lit = 0;
+		for (; lit < 8; lit++)
+		{
+			auto light = dynamic_cast<TLight*>(g_443cb4[lit]->GetComponent());
+			if (light && light->LightOnFlag) // +0x39
+				break;
+		}
+		if (kickout && lit < 8)
+		{
+			auto& box = kickout->AABB;
+			float cx = (box.XMax + box.XMin) * 0.5f, cy = (box.YMax + box.YMin) * 0.5f;
+			auto light = g_443cb4[lit]->GetComponent();
+			auto point = light ? loader::query_float_attribute(light->GroupIndex, 0, 501) : nullptr;
+			vector3 dir{(point ? point[0] : 0.0f) - cx, (point ? point[1] : 0.0f) - cy, 0.0f};
+			maths::normalize_2d(dir); // 0x429f38
+			kickout->BallThrowDirection = dir;
+		}
+		Play(wave44);
+		Msg(stun_kickout, 66, -1.0f);
+		StunOff();
+	}
+
+	void StunTimeUp(int, void*) // 0x42fe8c
+	{
+		g_448bb8 = 0;
+		StunShoot();
+	}
+
+	// 0x42fea0 - s_mag01: 250,000; the stun lights chase; stun_kickout on; 15 s to shoot
+	void Rule_42fea0(MessageCode code, TPinballComponent* caller)
+	{
+		auto c = static_cast<int>(code);
+		if (c == 76)
+		{
+			Play(wave43);
+			ScoreHit(caller, 250000);
+			g_448bb4 = 1;
+			Msg(v_lite85, 27, 0.0f);
+			GroupMsg(stun_lights, 33, 0.05f);
+			Msg(stun_kickout, 77, 0.0f);
+			KillTimer(g_448bb8);
+			g_448bb8 = timer::set(15.0f, nullptr, StunTimeUp);
+		}
+		else if (c == 1017)
+		{
+			KillTimer(g_448bb8);
+			StunOff();
+		}
+	}
+
+	void Rule_43007c(MessageCode code, TPinballComponent* caller) // 25,000 and wave93
+	{
+		if (static_cast<int>(code) != 76)
+			return;
+		Play(wave93);
+		ScoreHit(caller, 25000);
+	}
+
+	// ---- the plunger (0x4300ac) ----
+	int g_448bbc = 0; // relaunched: s_onew03 stays off
+
+	void TableRules(int code); // 0x42c8ac
+
+	void Rule_4300ac(MessageCode code, TPinballComponent*)
+	{
+		switch (static_cast<int>(code))
+		{
+		case 1004: // pulled
+			Play(wave90);
+			break;
+		case 1005: // released
+			if (Table()->TiltLockFlag)
+				break;
+			Play(wave91);
+			Activate(s_onew03, false);
+			Activate(c_post10, false);
+			Activate(c_post14, false);
+			Msg(v_lite69, 28, 0.0f);
+			Msg(v_lite68, 28, 0.0f);
+			Msg(v_lite67, 28, 0.0f);
+			break;
+		case 1011: // tilt
+			Activate(s_onew03, false);
+			Activate(c_post10, false);
+			Activate(c_post14, false);
+			break;
+		case 1016: // the ball fed
+			if (!g_448bbc)
+				Activate(s_onew03, true);
+			g_448bbc = 0;
+			break;
+		case 1017: // a new ball: the table's rules hear it
+			Activate(aim_wall, false);
+			Play(wave01);
+			PlayMusic(Music[0]);
+			TableRules(1017);
+			g_448b64 = 0;
+			g_448a70 = 0;
+			break;
+		case 1019: // relaunched
+			Activate(s_onew03, false);
+			Activate(c_post10, false);
+			Activate(c_post14, false);
+			g_448bbc = 1;
+			break;
+		default:
+			break;
+		}
+	}
+
+	// 0x43022c: the ball at the space elevator (the engine's ball at a point, 0x405884) is put at its height
+	// (+0x15c) and handed to the elevator part (its +0x18 call with 0,0,0 / 1,0,0)
+	void SpaceElevator()
+	{
+		auto elevator = dynamic_cast<TCollisionComponent*>(space_elevator.GetComponent());
+		if (!elevator)
+			return;
+		auto& box = elevator->AABB;
+		float x = (box.XMin + box.XMax) * 0.5f, y = (box.YMin + box.YMax) * 0.5f;
+		TBall* ball = nullptr;
+		float best = 1e9f;
+		for (auto b : Table()->BallList)
+		{
+			if (!b->ActiveFlag)
+				continue;
+			auto d = (b->Position.X - x) * (b->Position.X - x) + (b->Position.Y - y) * (b->Position.Y - y);
+			if (d < best)
+			{
+				best = d;
+				ball = b;
+			}
+		}
+		if (!ball)
+			return;
+		ball->Position.Z = ball->Radius; // +0x15c
+		vector2 at{0.0f, 0.0f}, dir{1.0f, 0.0f};
+		elevator->Collision(ball, &at, &dir, 0.0f, nullptr);
+	}
+
+	// ---- the cow and the gang (0x4302f0, 0x430328): the spacecraft lock ----
+	void Fn4302f0() // the lock open: the cow away, a_gang to its last frame
+	{
+		Msg(a_cow, 78, 0.0f);
+		Activate(cow_wall, false);
+		Msg(a_gang, 60, 4.0f);
+	}
+
+	void Fn430328() // closed: the cow back, a_gang to frame 0, s_ramp05 off
+	{
+		Msg(a_cow, 77, 0.0f);
+		Activate(cow_wall, true);
+		Msg(a_gang, 60, 0.0f);
+		Activate(s_ramp05, false);
 	}
 }
