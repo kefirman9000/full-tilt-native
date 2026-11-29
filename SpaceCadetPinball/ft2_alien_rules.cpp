@@ -2,7 +2,7 @@
 //
 // Conventions as ft2_hero.cpp: each function carries its original address, data globals keep their address in
 // their name (g_448a70), messages are written in Full Tilt 2 numbers through Msg() (ft2/ft1_engine.md).
-// Translated so far: 0x42c418 - 0x42e510 (the rest follows in address order: next 0x42ef54).
+// Translated so far: 0x42c418 - 0x42e510 (the rest follows in address order: next 0x42f498).
 
 #include "pch.h"
 #include <algorithm>
@@ -1367,5 +1367,129 @@ namespace
 			Msg(v_lite63, 28, 0.0f);
 		else if (lit == 3)
 			Msg(v_lite62, 28, 0.0f);
+	}
+
+	// 0x42ef54 - power_reserve_intake / _outlet: the ball goes through (out of the outlet); FT2 72 (its timer) uses
+	// a reserve; a new ball closes it
+	void Rule_42ef54(MessageCode code, TPinballComponent*)
+	{
+		auto c = static_cast<int>(code);
+		if (c == 76)
+			Msg(power_reserve_outlet, 67, -1.0f);
+		else if (c == 72)
+			ReserveUsed();
+		else if (c == 1017)
+		{
+			Activate(power_reserve_intake, false);
+			Activate(power_reserve_outlet, false);
+			Msg(power_reserve_door, 28, 0.0f);
+			Msg(power_reserve_light, 28, 0.0f);
+		}
+	}
+
+	// ---- the drop bank a_drop09..14: the score multiplier (0x42efc8, 0x42f19c) ----
+	int g_448b94 = 0; // the bank's value (0x441318)
+	int g_441318[5] = {5000, 10000, 15000, 20000, 30000};
+	component_tag_base* MultBank[6] = {&a_drop09, &a_drop10, &a_drop11, &a_drop12, &a_drop13, &a_drop14};
+
+	void Rule_42f19c(MessageCode code, TPinballComponent* caller);
+
+	// 0x42efc8: all six down: 50,000, the bank back up, the multiplier up (to 3, "2X" / "3X" in box 9)
+	void MultBankHit(TPinballComponent* comp)
+	{
+		int down[6];
+		for (int i = 0; i < 6; i++)
+			down[i] = TargetDown(comp, *MultBank[i]);
+		for (int i = 0; i < 6; i++)
+			if (down[i] == 1)
+				Msg(*g_443b64[i], 27, 0.0f);
+		bool all = true;
+		for (auto d : down)
+			all = all && d == 1;
+		if (!all)
+		{
+			ScoreHit(comp, g_441318[std::min(g_448b94, 4)]);
+			return;
+		}
+		Play(wave06);
+		ScoreHit(comp, 50000);
+		Rule_42f19c(static_cast<MessageCode>(1026), nullptr);
+		if (++g_448b94 > 4)
+			g_448b94 = 0;
+		if (++g_448a80 > 3)
+			g_448a80 = 3;
+		if (g_448a80 > 1)
+			BoxText(9, 3283 + g_448a80, Forever);
+	}
+
+	// 0x42f19c - a_drop09..14: the jackpot 5,000; the mission's own rule in Abduct Humans / Re-assemble; 1017 the
+	// multiplier back to 1; 1026 the bank up
+	void Rule_42f19c(MessageCode code, TPinballComponent* caller)
+	{
+		auto c = static_cast<int>(code);
+		if (c == 76)
+		{
+			Play(wave06);
+			AddJackpot(caller, 5000);
+			if (g_44353c == 1 && g_448a70)
+				AbductHit(c, caller);
+			else if (g_44353c == 4 && g_448a70)
+				ReassembleHit(c, caller);
+			else
+				MultBankHit(caller);
+			return;
+		}
+		if (c == 1017)
+		{
+			g_448b94 = 0;
+			g_448a80 = 1;
+			Box(9, "", Forever);
+		}
+		else if (c != 1026)
+			return;
+		for (auto target : MultBank)
+			Msg(*target, 56, 0.0f);
+		for (auto target : MultBank)
+			Field(*target) = 0;
+		for (auto light : g_443b64)
+			Msg(*light, 28, 0.0f);
+	}
+
+	// ---- Re-capture Bigfoot: his footprints (0x42f364 - 0x42f474) ----
+	component_tag_base* Path1[6] = {&Path1Print01, &Path1Print02, &Path1Print03, &Path1Print04, &Path1Print05,
+	                                &Path1Print06};
+	component_tag_base* Path2[8] = {&Path2Print01, &Path2Print02, &Path2Print03, &Path2Print04, &Path2Print05,
+	                                &Path2Print06, &Path2Print07, &Path2Print08};
+	component_tag_base* Path3[4] = {&Path3Print01, &Path3Print02, &Path3Print03, &Path3Print04};
+	component_tag_base* Path4[3] = {&Path4Print01, &Path4Print02, &Path4Print03};
+	component_tag_base* Path5[1] = {&Path5Print01};
+	component_tag_base* Path6[14] = {&Path6Print01, &Path6Print02, &Path6Print03, &Path6Print04, &Path6Print05,
+	                                 &Path6Print06, &Path6Print07, &Path6Print08, &Path6Print09, &Path6Print10,
+	                                 &Path6Print11, &Path6Print12, &Path6Print13, &Path6Print14};
+
+	component_tag_base** FootPath(int n) // 0x42f364: path n (1-5), 0 the long one
+	{
+		static component_tag_base** paths[6] = {Path6, Path1, Path2, Path3, Path4, Path5};
+		return paths[n];
+	}
+
+	int FootPathLength(int n) // 0x42f3ac
+	{
+		static const int lengths[6] = {14, 6, 8, 4, 3, 1};
+		return lengths[n];
+	}
+
+	void BigfootAppears(component_tag_base& spot) // 0x42f3f4
+	{
+		Play(wave63);
+		Emit(1, spot.GetComponent(), Text(3217), 1.0f); // Bigfoot
+		Msg(spot, 56, 0.0f);
+		Field(spot) = 0;
+	}
+
+	void BigfootGone(component_tag_base& spot) // 0x42f474
+	{
+		Msg(spot, 55, 0.0f);
+		Field(spot) = 1;
 	}
 }
