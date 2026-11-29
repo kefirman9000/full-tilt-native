@@ -18,6 +18,7 @@
 #include "TBumper.h"
 #include "TCollisionComponent.h"
 #include "TLine.h"
+#include "selftest.h"
 #include "TCircle.h"
 #include "zdrv.h"
 #include "render.h"
@@ -189,6 +190,8 @@ namespace
 		// Captain Hero (rules recovered from hero.exe): pop bumper value, skill shot
 		int PopValue = 1000;
 		int PopHits = 0;
+		bool PopRaised = false;   // the last pop bumper hit raised their value (hero.exe 0x4022f8's last argument)
+		int PopLastValue = 0;     // and what that hit was worth before any multiplier
 		bool SkillShotLive = false;
 		bool SkillShotExtraBall = false;
 		bool AwaitingLaunch = false; // a ball sits in the shooter lane
@@ -561,18 +564,23 @@ namespace
 		return nullptr;
 	}
 
-	int pop_points(const PopRule& rule)
+	// steps: hits counted per hit (hero.exe 0x4022f8 counts 3 under Super Strength, 0x405de8)
+	int pop_points(const PopRule& rule, int steps = 1)
 	{
 		if (rs.PopValue < rule.Start)
 			rs.PopValue = rule.Start;
 		auto value = rs.PopValue;
-		if (++rs.PopHits >= rule.Every)
-		{
-			rs.PopHits = 0;
-			rs.PopValue = std::min(rule.Max, rs.PopValue + rule.Step);
-			if (rs.PopValue > value)
-				show("BUMPERS NOW " + with_commas(rs.PopValue), 1.5f);
-		}
+		rs.PopRaised = false;
+		for (int i = 0; i < steps; i++)
+			if (++rs.PopHits >= rule.Every)
+			{
+				rs.PopHits = 0;
+				rs.PopRaised = true;
+				rs.PopValue = std::min(rule.Max, rs.PopValue + rule.Step);
+			}
+		if (rs.PopValue > value)
+			show("BUMPERS NOW " + with_commas(rs.PopValue), 1.5f);
+		rs.PopLastValue = value;
 		return value;
 	}
 
@@ -1118,6 +1126,7 @@ namespace
 			return;
 		if (auto ball = t->AddBall(sink->BallPosition))
 		{
+			sink->PlaceEjectedBall(ball); // the sink's own layer and height
 			ball->throw_ball(&sink->BallThrowDirection, sink->ThrowAngleMult, sink->ThrowSpeedMult1,
 			                 sink->ThrowSpeedMult2);
 			t->MultiballCount++;
@@ -1217,11 +1226,14 @@ namespace
 		// 0x408638: the s_kout01 award three times (all three powers, 75,000 each)
 		for (int i = 0; i < 3; i++)
 			add_points(kout01_award());
-		// APPROXIMATION: the original then sends "eject" (67) to s_sink03/05/04/01 and adds 4 to the balls-in-play
-		// count (table +0x161). Where the extra balls come from is not read yet; here three balls are added at the
-		// holes.
-		for (auto name : {"s_sink03", "s_sink05", "s_sink04"})
-			add_ball_at_sink(name);
+		// Then "eject" (67) to s_sink03/05/04/01 and 4 more balls in play (table +0x161). A sink holds no ball of
+		// its own: eject makes a new one at its exit (TSink::TimerExpired), so the four sinks are the four balls.
+		for (auto name : {"s_sink03", "s_sink05", "s_sink04", "s_sink01"})
+			if (auto sink = dynamic_cast<TSink*>(hero_part(name)))
+			{
+				sink->Message(MessageCode::TSinkResetTimer, 0.0f);
+				table()->MultiballCount++;
+			}
 	}
 
 	// The rules for one Captain Hero hit (rule table in ft2/hero_controls.txt): returns the points to score.
@@ -1260,13 +1272,12 @@ namespace
 		else
 			hb.ThrownBy = 0;
 
-		// pop bumpers repair the city (0x4023c8): on half their hits, and always when their value goes up, one
-		// building per 1,000 of their value
+		// pop bumpers repair the city (0x4023c8): when the hit raised their value, or under Super Strength
+		// (0x405de8 above 1), one building per 1,000 of their value (0x408940)
 		if (named(caller, {"a_bump01", "a_bump02", "a_bump03"}))
 		{
-			// APPROXIMATION: "half the hits" is a reading of a condition the decompiler left unclear (0x4023c8)
-			if (any_damage() && (rand() % 2 == 0 || points >= rs.PopValue))
-				for (int i = 0; i < points / 1000; i++)
+			if (any_damage() && (rs.PopRaised || hb.Power[0]))
+				for (int i = 0; i < rs.PopLastValue / 1000; i++)
 					repair_one();
 		}
 
@@ -1682,6 +1693,39 @@ static void raise_return_gates(int, void*)
 	set_return_gates(true);
 }
 
+// Captain Hero's plunger diverters, as hero.exe 0x4015c8 sets them: state 0 (0x402088) puts
+// plunger_diverter_launch up (FT2 65) and plunger_diverter_return down (64), state 1 (0x402044) the other way
+// round. Releasing the plunger (0x4020b8, also on a relaunch) goes to state 0 and to state 1 a second later.
+static int HeroDiverterTimer = 0;
+
+static void hero_diverters(int state)
+{
+	if (!pb::MainTable)
+		return;
+	for (auto component : pb::MainTable->ComponentList)
+		if (component->GroupName && dynamic_cast<TGate*>(component))
+		{
+			if (!strcmp(component->GroupName, "plunger_diverter_launch"))
+				component->Message(state ? MessageCode::TGateDisable : MessageCode::TGateEnable, 0.0);
+			else if (!strcmp(component->GroupName, "plunger_diverter_return"))
+				component->Message(state ? MessageCode::TGateEnable : MessageCode::TGateDisable, 0.0);
+		}
+}
+
+static void hero_diverters_timer(int, void*)
+{
+	HeroDiverterTimer = 0;
+	hero_diverters(1);
+}
+
+static void hero_launch_diverters()
+{
+	if (HeroDiverterTimer)
+		timer::kill(HeroDiverterTimer);
+	hero_diverters(0);
+	HeroDiverterTimer = timer::set(1.0f, nullptr, hero_diverters_timer);
+}
+
 static bool ball_at_plunger()
 {
 	auto t = pb::MainTable;
@@ -1757,12 +1801,20 @@ void ft2_control::handler(MessageCode code, TPinballComponent* caller)
 			if (ft2_mad::Active())
 				ft2_mad::Launch();
 			if (is_hero())
+			{
 				hb.RampPassAfterLaunch = true; // the launch goes up the downtown ramp
-			set_return_gates(false);
-			if (ReturnGateTimer)
-				timer::kill(ReturnGateTimer);
-			ReturnGateTimer = timer::set(3.0f, nullptr, raise_return_gates);
+				hero_launch_diverters();
+			}
+			else
+			{
+				set_return_gates(false);
+				if (ReturnGateTimer)
+					timer::kill(ReturnGateTimer);
+				ReturnGateTimer = timer::set(3.0f, nullptr, raise_return_gates);
+			}
 		}
+		if (ft2_alien::Active())
+			ft2_alien::Plunger(code); // 0x4300ac hears the release too: the ray gun opens
 		rs.LaunchTick = pb::time_ticks; // ball save counts from the launch
 		rs.SkillShotLive = true; // the first pass over Captain Hero's skill shot trigger after a launch decides it
 		rs.AwaitingLaunch = false;
@@ -1779,6 +1831,8 @@ void ft2_control::handler(MessageCode code, TPinballComponent* caller)
 	// Alien Daze: its own rules (ft2_alien.cpp) take every part they know
 	if (ft2_alien::Active())
 	{
+		if (dynamic_cast<TPlunger*>(caller))
+			ft2_alien::Plunger(code);
 		if (code == MessageCode::ControlCollision && !t->TiltLockFlag && ft2_alien::Collision(caller))
 		{
 			rs.BonusHits++;
@@ -1851,8 +1905,9 @@ void ft2_control::handler(MessageCode code, TPinballComponent* caller)
 		auto points = henchman ? 0 : points_for(caller); // a henchman's hits are scored by henchman_hit
 		if (auto pops = pop_rule(caller))
 		{
-			points = pop_points(*pops);
-			if (is_hero() && hb.Power[0])
+			bool strength = is_hero() && hb.Power[0];
+			points = pop_points(*pops, strength ? 3 : 1);
+			if (strength)
 				points *= 3; // 0x401a38 x 0x405de8: Super Strength
 		}
 		if (is_hero())
@@ -2021,6 +2076,8 @@ void ft2_control::table_handler(MessageCode code)
 			ft2_alien::NewGame();
 		if (ft2_mad::Active())
 			ft2_mad::NewGame();
+		if (is_hero())
+			hero_diverters(0); // hero.exe 0x401550 at the start
 		stop_attract();
 		if (rs.PocketTimer)
 		{
@@ -2149,7 +2206,7 @@ void ft2_control::check_escaped_balls()
 		return;
 	for (auto ball : t->BallList)
 	{
-		if (!ball->ActiveFlag || ball->CollisionComp)
+		if (!ball->ActiveFlag || ball->CollisionComp || ball->HasGroupFlag)
 			continue;
 		if (ball->CollisionMask != 1 && !ball->CollisionFlag && stray_on_layer(t, ball))
 		{
@@ -2159,6 +2216,7 @@ void ft2_control::check_escaped_balls()
 			ftlog::Line("Ball off its layer at " + std::to_string(ball->Position.X) + ", " +
 			            std::to_string(ball->Position.Y) + " (layer mask " + std::to_string(ball->CollisionMask) +
 			            "): dropped to the playfield");
+			selftest::Note(ball, "net");
 			ball->CollisionMask = 1;
 			ball->Position.Z = ball->Radius;
 			continue;
@@ -2171,10 +2229,11 @@ void ft2_control::check_escaped_balls()
 			continue;
 		ftlog::Line("Ball left the table at " + std::to_string(p.X) + ", " + std::to_string(p.Y) + " (layer mask " +
 			std::to_string(ball->CollisionMask) + "): given back at the plunger");
+		selftest::Note(ball, "left");
 		ball->Disable();
 		int active = 0;
 		for (auto other : t->BallList)
-			if (other->ActiveFlag)
+			if (other->ActiveFlag && !other->HasGroupFlag)
 				active++;
 		if (active == 0 && t->Plunger)
 		{

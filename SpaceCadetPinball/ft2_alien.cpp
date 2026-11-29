@@ -789,6 +789,7 @@ namespace
 			return;
 		if (auto ball = t->AddBall(exit->BallPosition))
 		{
+			exit->PlaceEjectedBall(ball); // the sink's own layer and height
 			ball->throw_ball(&exit->BallThrowDirection, exit->ThrowAngleMult, exit->ThrowSpeedMult1,
 			                 exit->ThrowSpeedMult2);
 			t->MultiballCount++;
@@ -1121,6 +1122,7 @@ namespace
 				if (auto sink = dynamic_cast<TSink*>(part("s_sink02")))
 					if (auto ball = t->AddBall(sink->BallPosition))
 					{
+						sink->PlaceEjectedBall(ball); // the sink's own layer and height
 						ball->throw_ball(&sink->BallThrowDirection, sink->ThrowAngleMult, sink->ThrowSpeedMult1,
 						                 sink->ThrowSpeedMult2);
 						t->MultiballCount++;
@@ -1353,6 +1355,74 @@ void ft2_alien::EndOfBall()
 	reset_ball_state();
 }
 
+namespace
+{
+	void set_active(const char* name, bool on)
+	{
+		if (auto component = part(name))
+			component->ActiveFlag = on;
+	}
+
+	// 0x42d784 - a_gate01 reached its frame (FT2 63) after closing behind the ball: aim_wall off, the two posts in the
+	// ray gun's exit on, and the first time each ball the shoot again for 15 s
+	int GateTimer = 0;
+	bool Relaunched = false; // 0x448bbc
+
+	void gate_closed(int, void*)
+	{
+		GateTimer = 0;
+		set_active("aim_wall", false);
+		set_active("c_post10", true);
+		set_active("c_post14", true);
+		if (!as.SaveUsed)
+		{
+			as.SaveUsed = true;
+			ball_save(15.0f);
+		}
+	}
+}
+
+// 0x4300ac - the plunger (the ray gun). s_onew01 / s_onew03 are a one-way pair across the gun's mouth: with both on
+// the gun is shut, and it opens when the ball is fired.
+void ft2_alien::Plunger(MessageCode code)
+{
+	if (!Active())
+		return;
+	switch (code)
+	{
+	case MessageCode::PlungerFeedBall: // FT2 1016
+		if (!Relaunched)
+			set_active("s_onew03", true);
+		Relaunched = false;
+		break;
+	case MessageCode::PlungerStartFeedTimer: // FT2 1017
+		set_active("aim_wall", false);
+		break;
+	case MessageCode::PlungerInputReleased: // FT2 1005, not when tilted (table +0x181)
+		if (table() && table()->TiltLockFlag)
+			break;
+		set_active("s_onew03", false);
+		set_active("c_post10", false);
+		set_active("c_post14", false);
+		for (auto name : {"v_lite69", "v_lite68", "v_lite67"})
+			light(name, false);
+		break;
+	case MessageCode::SetTiltLock: // FT2 1011
+		set_active("s_onew03", false);
+		set_active("c_post10", false);
+		set_active("c_post14", false);
+		break;
+	case MessageCode::PlungerRelaunchBall: // FT2 1019
+		set_active("s_onew03", false);
+		set_active("c_post10", false);
+		set_active("c_post14", false);
+		Relaunched = true;
+		break;
+	default:
+		break;
+	}
+}
+
 bool ft2_alien::Message(MessageCode code, TPinballComponent* caller)
 {
 	if (code == MessageCode::TFlipperExtend)
@@ -1415,14 +1485,15 @@ bool ft2_alien::Collision(TPinballComponent* caller)
 	if (as.SkillShot && !is(caller, "corn_sink_1") && !is(caller, "corn_sink_2") && !is(caller, "corn_sink_3") &&
 		!is(caller, "plunger") && !is(caller, "s_onew01") && !is(caller, "drain"))
 		skill_shot_off();
-	// 0x42d7e0 / 0x42d784: the ball leaving the ray gun shuts the gate behind it, and the first time each ball
-	// that lights the shoot again for 15 seconds
+	// 0x42d7e0: the ball leaving the ray gun: aim_wall up, a_gate01 shown at frame 2 (FT2 59) and closing to frame 0
+	// (FT2 60, two 0.1 s steps); when it gets there 0x42d784 (gate_closed) runs
 	if (is(caller, "s_onew01"))
-		arm_skill_shot();
-	if (is(caller, "s_onew01") && !as.SaveUsed)
 	{
-		as.SaveUsed = true;
-		ball_save(17.0f); // the gate stays up 2 s before it starts the 15 s
+		arm_skill_shot();
+		set_active("aim_wall", true);
+		if (GateTimer)
+			timer::kill(GateTimer);
+		GateTimer = timer::set(0.2f, nullptr, gate_closed);
 	}
 
 	// bumpers a_bmpr01-04 (0x42dd74)

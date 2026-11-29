@@ -291,7 +291,6 @@ DK_TAG(TSound, tabc58wave)
 
 	// TTextBox::Display of the Full Tilt 1 engine (18:1270) has a third argument, the font: 0 the message font,
 	// 1 the picture font (font1 in DRAGON.DAT: dragon, Jackpot, gems, weapons).
-	// TODO(font): this engine draws every message with the message font; the picture font is not loaded yet.
 	void Display(const char* text, float time, int font) // font 1: the picture font (font2)
 	{
 		if (info_text_box.Component)
@@ -1205,9 +1204,9 @@ DK_TAG(TSound, tabc58wave)
 				AddJackpot(75000);
 		}
 		auto state = info_text_box.Component->MessageField;
-		// TODO(+0x4e): the FT1 text box's "nothing queued" flag; this engine's text box has no queue flag
 		if (code == MessageCode::Resume ||
-			(code == MessageCode::ControlTimerExpired && cmp == info_text_box.Component))
+			(code == MessageCode::ControlTimerExpired && cmp == info_text_box.Component &&
+			 !info_text_box.Component->CurrentMessage))
 			code = FT1Event80;
 		MissionDispatch(state, code, cmp);
 	}
@@ -1432,9 +1431,11 @@ DK_TAG(TSound, tabc58wave)
 		return Send(timerTag, MessageCode::Ft1TimerTimeLeft, 0.0f);
 	}
 
-	bool TextQueued() // the FT1 text box's +0x4e. TODO(+0x4e): this engine's text box has no queue flag
+	// The FT1 text box's +0x4e: the head of its message list (18:09b8 walks it), so a message is still showing or
+	// waiting. This engine's text box keeps the same list from CurrentMessage.
+	bool TextQueued()
 	{
-		return false;
+		return info_text_box.Component && info_text_box.Component->CurrentMessage;
 	}
 
 	// 23:802d - state 3, a quest's hurry-up: lights 63/64 flash and the mode timer gives 10 s to get back into it
@@ -4062,7 +4063,8 @@ DK_TAG(TSound, tabc58wave)
 		MissionEvent(code, cmp);
 		if (!cmp || !cmp->Control)
 			return;
-		// TODO(23:068f): code 1021 (FT1 0x3fd) goes to a virtual of the control object instead
+		// 23:068f: code 1021 (FT1 0x3fd) first hands the component its scores (its virtual +0x10 with the control's
+		// count and table); this engine's get_scoring reads them from the control directly, so nothing is needed
 		cmp->Control->ControlFunc(code, cmp);
 	}
 }

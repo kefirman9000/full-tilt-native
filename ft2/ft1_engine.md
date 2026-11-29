@@ -102,3 +102,18 @@ are picture glyphs too.
 
 Reading the listings: translate from `ft1draft.py --all` (raw); the condensed view hides `les` loads that select
 which object a field belongs to (in 1c81 the index is a_rockb's MessageField, not a_kout2's).
+
+## Full Tilt 2 message codes
+The Full Tilt 2 engine (32-bit, Borland) is the Full Tilt 1 engine with every message code below 1000 moved up by
+2; codes from 1000 up are the same. Read from each part class's Message (GetType `mov eax,TYPE` -> vtable -> slot 1)
+in hero.exe:
+- lights 2-25 (FT1 0-23; hero.exe sets a light with 17 = FT1 15), light groups 30-52, popup / drop targets 55/56,
+  blockers 57-62 and their timer 71, gate 64 open / 65 close (0x4248a8), kickout 66 / 69, sink 67 eject,
+  activate / deactivate 77 / 78 (kickback, kickout, magnet).
+- to the rules: 63 blocker arrived, 69 ball captured, 70 released, 72 timer expired, 73 notify timer, 76 collision,
+  86 / 88 ramp passes.
+- FT2 blockers (0x41c0f8 in Alien.exe) are the FT1 multi-position blocker: 57 lower (after value s), 58 raise,
+  59 set position, 60 move to (stepping), 61 last frame + sound, 62 hidden + sound; Reset / game over set the
+  initial frame. Alien's blockers carry no walls (pictures only).
+- FT2 sinks put the ejected ball on attribute 1301's layer (else their own collision group) at the ball radius plus
+  601[3] (FT1 15:8fdc / 15:920d, same in FT2).

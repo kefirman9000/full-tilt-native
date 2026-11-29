@@ -4,6 +4,7 @@
 
 #include "control.h"
 #include "loader.h"
+#include "pb.h"
 #include "render.h"
 #include "TPinballTable.h"
 #include "TBall.h"
@@ -25,6 +26,16 @@ TSink::TSink(TPinballTable* table, int groupIndex) : TCollisionComponent(table, 
 	auto floatArr = loader::query_float_attribute(groupIndex, 0, 601);
 	BallPosition.X = floatArr[0];
 	BallPosition.Y = floatArr[1];
+	if (pb::FT2Table)
+	{
+		// Space Cadet's sinks all put the ball out on the playfield; Full Tilt's can be on a ramp or an upper level
+		// (Skulduggery's a_sink8, Dragon's Keep's sinks 10-19, Captain Hero's 07-13, Mad Scientist's teleporters)
+		auto layer = loader::query_float_attribute(groupIndex, 0, 1301);
+		EjectMask = layer ? 1 << static_cast<int>(floor(layer[0])) : visual.CollisionGroup;
+		if (!EjectMask)
+			EjectMask = 1;
+		EjectZ = floatArr[3];
+	}
 	TimerTime = *loader::query_float_attribute(groupIndex, 0, 407);
 }
 
@@ -83,9 +94,16 @@ void TSink::TimerExpired(int timerId, void* caller)
 		auto ball = table->AddBall(sink->BallPosition);
 		assertm(ball, "Failure to create ball in sink");
 		ball->CollisionDisabledFlag = true;
+		sink->PlaceEjectedBall(ball);
 		ball->throw_ball(&sink->BallThrowDirection, sink->ThrowAngleMult, sink->ThrowSpeedMult1,
 			sink->ThrowSpeedMult2);
 		if (sink->SoundIndex3)
 			loader::play_sound(sink->SoundIndex3, ball, "TSink2");
 	}
+}
+
+void TSink::PlaceEjectedBall(TBall* ball) const
+{
+	ball->CollisionMask = EjectMask;
+	ball->Position.Z = ball->Radius + EjectZ;
 }

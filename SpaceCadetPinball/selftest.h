@@ -16,4 +16,9 @@ public:
 	// Every simulation update (pb::frame)
 	static void Frame(float dtMilliSec);
 	static int ExitCode();
+	// FT2_SWEEP (see selftest.cpp): a ball hit a part; a ball was caught by a safety net (check_escaped_balls)
+	static void OnHit(class TBall* ball, class TEdgeSegment* edge);
+	static void Note(class TBall* ball, const char* what);
+	// FT2_FAST=N: N simulation updates per frame (self-test only)
+	static int Speed();
 };

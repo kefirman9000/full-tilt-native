@@ -540,10 +540,12 @@ void pb::timed_frame(float timeDelta)
 			auto ball = MainTable->BallList[ballIndex];
 			if (!ball->CollisionDisabledFlag && ballSteps[ballIndex] >= step)
 			{
-				ray.CollisionMask = ball->CollisionMask;
-
 				for (auto distanceSum = 0.0f; distanceSum < BallHalfRadius;)
 				{
+					// The layer is read again for every ray: a ramp exit that moves the ball to another layer must
+					// not leave the rest of the step running against the old layer's walls (a Skulduggery ball went
+					// through the habitrail's wall just past the exit line that way and rolled off the table)
+					ray.CollisionMask = ball->CollisionMask;
 					ray.Origin = ball->Position;
 					ray.Direction = ball->Direction;
 					if (ballSteps[ballIndex] <= step)
@@ -584,6 +586,7 @@ void pb::timed_frame(float timeDelta)
 						        ball->Speed, comp ? comp->GroupIndex : -1, comp && comp->GroupName ? comp->GroupName : "");
 					}
 					ft2_control::CollidingBall = ball;
+					selftest::OnHit(ball, edge);
 					edge->EdgeCollision(ball, distance);
 					ft2_control::CollidingBall = nullptr;
 					if (distance <= 0.0f || ball->CollisionDisabledFlag)

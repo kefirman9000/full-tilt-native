@@ -434,6 +434,8 @@ void winmain::MainLoop()
 			// With composite = false the update is not drawn; pb::render_frame draws it later.
 			auto runUpdate = [&](float dt, bool composite)
 			{
+				for (int rep = selftest::Speed(); rep > 1; rep--)
+					pb::frame(dt, false);
 				pb::frame(dt, composite);
 				if (DispGRhistory)
 				{

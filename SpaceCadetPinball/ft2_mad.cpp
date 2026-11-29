@@ -304,6 +304,7 @@ namespace
 			return;
 		if (auto ball = t->AddBall(exit->BallPosition))
 		{
+			exit->PlaceEjectedBall(ball); // the sink's own layer and height
 			ball->throw_ball(&exit->BallThrowDirection, exit->ThrowAngleMult, exit->ThrowSpeedMult1,
 			                 exit->ThrowSpeedMult2);
 			t->MultiballCount++;
@@ -331,10 +332,10 @@ namespace
 			return;
 		if (auto ball = table()->AddBall(exit->BallPosition))
 		{
+			// it comes out at the top of the teleport exit ramp, on the ramp's level (teleporter_sink2's group)
+			exit->PlaceEjectedBall(ball);
 			ball->throw_ball(&exit->BallThrowDirection, exit->ThrowAngleMult, exit->ThrowSpeedMult1,
 			                 exit->ThrowSpeedMult2);
-			// it comes out at the top of the teleport exit ramp, on the ramp's level (teleporter_sink2's group)
-			ball->CollisionMask = 2;
 		}
 	}
 

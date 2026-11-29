@@ -218,6 +218,12 @@ TPinballTable::TPinballTable(): TPinballComponent(nullptr, -1, false)
 				if (pb::FT2Table)
 					TFT2Animation::AddFrameObject(this, groupIndex);
 				break;
+			case 1037:
+				// A ball the table places itself (FT1 segment 3, type 0x40d): Skulduggery's captive ball in its channel
+				// below a_spot102. It is always on the table and never counts as a ball in play.
+				if (pb::FT2Table)
+					BallList.push_back(new TBall(this, groupIndex));
+				break;
 			case 1034:
 				// Full Tilt launcher without a plunger picture (Skulduggery's cannon, s_launcher1): works as the plunger
 				if (pb::FT2Table && !Plunger)
@@ -238,7 +244,13 @@ TPinballTable::TPinballTable(): TPinballComponent(nullptr, -1, false)
 		for (auto comp : ComponentList)
 			if (auto oneway = dynamic_cast<TOneway*>(comp))
 				oneways.push_back(oneway);
-		auto close = [](vector2 a, vector2 b) { return std::abs(a.X - b.X) < 1.5f && std::abs(a.Y - b.Y) < 1.5f; };
+		// "The same line" within 0.4 ball radius: a fixed 1.5 was four ball widths on the Full Tilt 1 tables and
+		// switched off ordinary one-ways in a row (Skulduggery's lock lane, s_oneway9 after s_oneway7)
+		auto tolerance = CollisionCompOffset * 0.4f;
+		auto close = [tolerance](vector2 a, vector2 b)
+		{
+			return std::abs(a.X - b.X) < tolerance && std::abs(a.Y - b.Y) < tolerance;
+		};
 		for (size_t i = 0; i < oneways.size(); i++)
 			for (size_t j = i + 1; j < oneways.size(); j++)
 				if (oneways[i]->ActiveFlag && oneways[j]->ActiveFlag &&
@@ -713,7 +725,7 @@ TBall* TPinballTable::AddBall(vector2 position)
 
 	for (auto curBall : BallList)
 	{
-		if (!curBall->ActiveFlag)
+		if (!curBall->ActiveFlag && !curBall->HasGroupFlag)
 		{
 			ball = curBall;
 			break;
@@ -816,6 +828,8 @@ void TPinballTable::tilt_timeout(int timerId, void* caller)
 	{
 		for (auto ball : table->BallList)
 		{
+			if (ball->HasGroupFlag)
+				continue;
 			table->Drain->Collision(ball, &vec, &vec, 0.0, nullptr);
 		}
 	}

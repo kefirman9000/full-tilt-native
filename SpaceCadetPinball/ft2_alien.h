@@ -18,6 +18,7 @@ public:
 	// Any other message from a part (flipper presses, ramp passes...): true when used
 	static bool Message(MessageCode code, TPinballComponent* caller);
 	static void Launch(); // a ball left the plunger
+	static void Plunger(MessageCode code); // a message the plunger passed to the rules (0x4300ac)
 	static void NewGame();
 	static void PlayerChanged();
 	static void EndOfBall(); // before the next ball: bonus count

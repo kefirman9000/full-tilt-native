@@ -22,4 +22,9 @@ public:
 	int SoundIndex4;
 	int SoundIndex3;
 	int PlayerMessagefieldBackup[4]{};
+	// Full Tilt tables: the layer and height the sink puts its ball out on (FT1 15:8fdc reads them, 15:920d sets
+	// them): attribute 1301's layer, else the sink's own collision group; the height is the ball radius plus 601[3]
+	int EjectMask = 1;
+	float EjectZ = 0.0f;
+	void PlaceEjectedBall(TBall* ball) const;
 };

@@ -2141,7 +2141,12 @@ namespace
 	// 23:d7e3 - the mission system hears every message: popup targets (count in g_6524) and solo targets add
 	// 20,000 to the jackpot, sinks 40,000; the info box's own timer with nothing queued (+0x4e) is event 80; after
 	// event 82 back to normal play
-	bool TextQueued() { return false; } // TODO(+0x4e): this engine's text box has no queue flag
+	// The FT1 text box's +0x4e: the head of its message list, so a message is still showing or waiting (this
+	// engine's text box keeps the same list from CurrentMessage)
+	bool TextQueued()
+	{
+		return info_text_box.Component && info_text_box.Component->CurrentMessage;
+	}
 
 	void MissionEvent(MessageCode code, TPinballComponent* cmp)
 	{
@@ -2170,7 +2175,7 @@ namespace
 		}
 	}
 
-	// ---- rule functions not translated yet ----
+	// ---- rule functions ----
 	// 23:3c73 - the map mission picked (mode_timer's MessageField 1-8) starts, by the skill shot's helpers
 	void StartPicked()
 	{

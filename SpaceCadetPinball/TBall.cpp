@@ -237,7 +237,8 @@ bool TBall::already_hit(const TEdgeSegment& edge) const
 
 int TBall::Message(MessageCode code, float value)
 {
-	if (code == MessageCode::Reset)
+	// A ball the table places itself (Skulduggery's captive ball, type 1037) keeps its place (FT1 3:081a checks +0x13b)
+	if (code == MessageCode::Reset && !HasGroupFlag)
 	{
 		SpriteSetBall(-1, {0, 0}, 0.0f);
 		Position.X = 0.0;
