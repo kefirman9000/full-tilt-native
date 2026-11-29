@@ -2,7 +2,7 @@
 //
 // Conventions as ft2_hero.cpp / ft2_alien_rules.cpp: each function carries its original address, data globals keep
 // their address in their name, messages are written in Full Tilt 2 numbers through Msg() (ft2/ft1_engine.md).
-// Translated so far: 0x42c500 - 0x42e0e0 (the rest follows in address order).
+// Translated so far: 0x42c500 - 0x42e880 (the rest follows in address order).
 
 #include "pch.h"
 #include <algorithm>
@@ -978,5 +978,192 @@ namespace
 	void LifeEnd() // 0x42e0e0
 	{
 		MonstersUp();
+	}
+
+	void BrainFound(int); // 0x431a4c
+
+	// 0x42e0ec: monster target n down. In Bring Monster to Life (experiment 5) the body comes together (body01-05
+	// b lights, the brain's light out at the second); all seven 100,000 and the brain. Else 15,000 and up: all
+	// seven ten times that, the teleporter opens.
+	void MonsterHit(int n, TPinballComponent* comp)
+	{
+		g_44a9e8[n - 1] = 1;
+		g_444f94++;
+		Msg(*KnivesA[n - 1], 17, 1.0f);
+		Msg(*KnivesB[n - 1], 17, 0.0f);
+		Msg(*MonsterLights[n - 1], 17, 1.0f);
+		if (St.Experiment != 5)
+		{
+			if (g_444f94 == 7)
+			{
+				ScoreHit(comp, g_444f98 * 10);
+				StepValue(g_444f98, g_444f9c, g_444f88, 1, g_444f84);
+				timer::set(0.5f, nullptr, [](int, void*) { LifeEnd(); });
+				St.Diverter = 0;
+				Diverters(St);
+				EmitId(pod02a.GetComponent(), 3001, 2.5f); // Teleporter Active
+				Play(wave05);
+			}
+			else
+			{
+				if (!g_444efc)
+					ScoreHit(comp, g_444f98);
+				Play(wave04);
+			}
+			return;
+		}
+		if (g_444f94 == 7)
+		{
+			if (BrainPlace() == 0)
+				BrainFound(1);
+			Play(wave61);
+		}
+		else
+		{
+			static component_tag_base* bodiesA[5] = {&body01a, &body02a, &body03a, &body04a, &body05a};
+			static component_tag_base* bodiesB[5] = {&body01b, &body02b, &body03b, &body04b, &body05b};
+			if (g_444f94 >= 1 && g_444f94 <= 5)
+			{
+				if (g_444f94 == 2)
+				{
+					St.s50 = 0;
+					BrainLight(St);
+				}
+				Msg(*bodiesA[g_444f94 - 1], 17, 0.0f);
+				Msg(*bodiesB[g_444f94 - 1], 17, 1.0f);
+			}
+			if (!g_444fa0)
+			{
+				Play(wave60);
+				g_444fa0 = 1;
+			}
+			else
+			{
+				Play(wave17);
+				g_444fa0 = 0;
+			}
+		}
+		Msg(*MonsterLights[n - 1], 28, 0.0f);
+		ScoreHit(comp, g_444f8c);
+	}
+
+	template <int N>
+	void Rule_Monster(MessageCode code, TPinballComponent* caller) // 0x42e440 (with the new ball), 0x42e46c - 0x42e4f8
+	{
+		auto c = static_cast<int>(code);
+		if (c == 76)
+			MonsterHit(N, caller);
+		else if (c == 1017 && N == 1)
+			LifeStart();
+	}
+
+	// ---- the plasma field (0x42e514 - 0x42e880): plasma_a, then b, then d chase until each is shot ----
+	int g_445040 = 0, g_445044 = 0, g_445048 = 0;
+	int g_44504c = 250000, g_445050 = 250000, g_445054 = 250000, g_445058 = 25000, g_44505c = 150000;
+	int g_44aa04[2] = {};
+	int g_445060 = 0;
+
+	void PlasmaStart() // 0x42e514
+	{
+		g_445040 = 1;
+		SeqFirst(Seq444fe0);
+		SeqRun(Seq444fe0, 4);
+	}
+
+	void PlasmaOff() // 0x42e540
+	{
+		g_445040 = g_445044 = g_445048 = 0;
+		SeqOff(Seq444fe0);
+		SeqOff(Seq445000);
+		SeqOff(Seq445020);
+	}
+
+	void PlasmaTargetsUp(); // 0x42e69c
+
+	void PlasmaA() // 0x42e580
+	{
+		if (!g_445040)
+			return;
+		g_445040 = 0;
+		SeqStopLoop(Seq444fe0);
+		Play(wave10);
+		ScoreHit(plasma_a_01.GetComponent(), g_44504c);
+		g_445044 = 1;
+		SeqFirst(Seq445000);
+		SeqRun(Seq445000, 4);
+	}
+
+	void PlasmaB() // 0x42e5e8
+	{
+		if (!g_445044)
+			return;
+		g_445044 = 0;
+		SeqStopLoop(Seq445000);
+		Play(wave10);
+		ScoreHit(plasma_b_01.GetComponent(), g_445050);
+		g_445048 = 1;
+		SeqFirst(Seq445020);
+		SeqRun(Seq445020, 4);
+	}
+
+	void PlasmaD() // 0x42e650
+	{
+		if (!g_445048)
+			return;
+		g_445048 = 0;
+		SeqStopLoop(Seq445020);
+		Play(wave10);
+		ScoreHit(plasma_d_01.GetComponent(), g_445054);
+		PlasmaTargetsUp();
+	}
+
+	void PlasmaTargetsUp() // 0x42e69c
+	{
+		for (auto& d : g_44aa04)
+			d = 0;
+		g_445060 = 0;
+		Msg(plasma_drop01, 56, 0.0f);
+		Msg(plasma_drop02, 56, 0.0f);
+		Msg(plasma_light01, 17, 0.0f);
+		Msg(plasma_light02, 17, 0.0f);
+	}
+
+	void PlasmaTargetsDown() // 0x42e708
+	{
+		Msg(plasma_drop01, 55, 0.0f);
+		Msg(plasma_drop02, 55, 0.0f);
+		Msg(plasma_light01, 17, 0.0f);
+		Msg(plasma_light02, 17, 0.0f);
+	}
+
+	// 0x42e764: 25,000; both 150,000 and the plasma field
+	void PlasmaHit(int n, TPinballComponent* comp)
+	{
+		g_44aa04[n - 1] = 1;
+		g_445060++;
+		Msg(n == 1 ? plasma_light01 : plasma_light02, 17, 1.0f);
+		if (g_445060 == 2)
+		{
+			ScoreHit(comp, g_44505c);
+			PlasmaStart();
+		}
+		else
+			ScoreHit(comp, g_445058);
+		Play(wave08);
+	}
+
+	void Rule_42e854(MessageCode code, TPinballComponent* caller) // plasma_drop01
+	{
+		auto c = static_cast<int>(code);
+		if (c == 76)
+			PlasmaHit(1, caller);
+		else if (c == 1017)
+			PlasmaTargetsUp(); // 0x42e758
+	}
+
+	void Rule_42e880(MessageCode code, TPinballComponent* caller) // plasma_drop02
+	{
+		if (static_cast<int>(code) == 76)
+			PlasmaHit(2, caller);
 	}
 }
