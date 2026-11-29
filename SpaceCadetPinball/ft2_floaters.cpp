@@ -11,11 +11,14 @@
 #include "TPinballComponent.h"
 #include "TPinballTable.h"
 #include "TTextBox.h"
+#include "TTextBoxMessage.h"
 
 namespace
 {
 	std::vector<TTextBox*> Pool; // floater.cpp keeps up to 60; the oldest is reused when all are up
+	std::vector<int> Owner;      // the handle each box shows now
 	size_t Next = 0;
+	int Serial = 0;
 	score_msg_font_type* Fonts[2]{};
 	int ScreenW = 640, ScreenH = 480;
 
@@ -40,8 +43,11 @@ void ft2_floaters::Load(TPinballTable* table)
 		for (int i = 0; i < 2 && i < count; i++)
 			Fonts[i] = score::load_font_group(fonts[i]);
 	}
-	for (int i = 0; i < 12; i++)
+	for (int i = 0; i < 16; i++)
+	{
 		Pool.push_back(new TTextBox(table, -1));
+		Owner.push_back(0);
+	}
 	if (render::vscreen)
 	{
 		ScreenW = render::vscreen->Width;
@@ -52,17 +58,18 @@ void ft2_floaters::Load(TPinballTable* table)
 void ft2_floaters::Clear()
 {
 	Pool.clear(); // the text boxes belong to the table
+	Owner.clear();
 	Next = 0;
 	delete Fonts[0];
 	delete Fonts[1];
 	Fonts[0] = Fonts[1] = nullptr;
 }
 
-void ft2_floaters::EmitText(int style, TPinballComponent* part, const char* text, int dx, int dy, float seconds)
+int ft2_floaters::EmitText(int style, TPinballComponent* part, const char* text, int dx, int dy, float seconds)
 {
 	auto font = Fonts[style == 2 ? 1 : 0];
 	if (!font || !text || !text[0] || Pool.empty())
-		return;
+		return 0;
 	// Where: the middle of the part's picture (+0x1d), else of the screen; then the part's own offset (0x409f3c)
 	int x = ScreenW / 2, y = ScreenH / 2;
 	if (part && part->RenderSprite)
@@ -79,21 +86,48 @@ void ft2_floaters::EmitText(int style, TPinballComponent* part, const char* text
 		}
 	x += dx;
 	y += dy;
-	auto box = Pool[Next];
-	Next = (Next + 1) % Pool.size();
+	// The oldest floater that is not held up for good makes room
+	size_t slot = Next;
+	for (size_t i = 0; i < Pool.size(); i++)
+	{
+		auto candidate = (Next + i) % Pool.size();
+		auto message = Pool[candidate]->CurrentMessage;
+		if (!message || message->Time != -1.0f)
+		{
+			slot = candidate;
+			break;
+		}
+	}
+	Next = (slot + 1) % Pool.size();
+	auto box = Pool[slot];
 	box->Clear();
+	Owner[slot] = ++Serial;
 	box->Font = font;
 	box->Width = TextWidth(text, font) + 2;
 	box->Height = font->Height;
 	box->OffsetX = std::max(0, std::min(x - box->Width / 2, ScreenW - box->Width)); // floater.cpp: centred
 	box->OffsetY = std::max(0, std::min(y - box->Height / 2, ScreenH - box->Height));
-	box->Display(text, seconds);
+	box->Display(text, seconds >= 1.0e8f ? -1.0f : seconds);
+	return Owner[slot];
 }
 
-void ft2_floaters::EmitTextId(int style, TPinballComponent* part, int textId, int dx, int dy, float seconds)
+void ft2_floaters::Release(int& floater)
+{
+	if (!floater)
+		return;
+	for (size_t i = 0; i < Pool.size(); i++)
+		if (Owner[i] == floater)
+		{
+			Pool[i]->Clear();
+			Owner[i] = 0;
+		}
+	floater = 0;
+}
+
+int ft2_floaters::EmitTextId(int style, TPinballComponent* part, int textId, int dx, int dy, float seconds)
 {
 	auto text = table_art::Text(textId, "");
-	EmitText(style, part, text.c_str(), dx, dy, seconds);
+	return EmitText(style, part, text.c_str(), dx, dy, seconds);
 }
 
 void ft2_floaters::EmitScore(TPinballComponent* part, int points)

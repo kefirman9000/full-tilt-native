@@ -33,6 +33,8 @@ TFT2Animation::TFT2Animation(TPinballTable* table, int groupIndex) : TPinballCom
 	auto frameTime = loader::query_float_attribute(groupIndex, 0, 903);
 	if (frameTime && frameTime[0] > 0.0f)
 		FrameTime = frameTime[0];
+	auto rest = loader::query_float_attribute(groupIndex, 0, 409);
+	Rest = rest ? static_cast<int>(std::lround(rest[0])) : -1;
 	auto autoStart = loader::query_float_attribute(groupIndex, 0, 905);
 	AutoStart = autoStart && autoStart[0] > 0.0f;
 	PlungerLinked = BaseName == "bubbling";
@@ -50,6 +52,104 @@ TFT2Animation::~TFT2Animation()
 	if (Timer)
 		timer::kill(Timer);
 	Timer = 0;
+	if (Ft2Timer)
+		timer::kill(Ft2Timer);
+	Ft2Timer = 0;
+}
+
+void (*TFT2Animation::Ft2Arrived)(TFT2Animation*) = nullptr;
+
+void TFT2Animation::ShowFt2Frame(int frame)
+{
+	if (Ft2Timer)
+		timer::kill(Ft2Timer);
+	Ft2Timer = 0;
+	Frame = static_cast<int8_t>(frame);
+	if (Frame < 0 || Frame >= static_cast<int>(Frames.size()))
+	{
+		RenderSprite->set(nullptr, nullptr, X, Y);
+		return;
+	}
+	RenderSprite->set(Frames[Frame], nullptr, X, Y);
+	RenderSprite->Depth = Depth;
+}
+
+int TFT2Animation::Ft2Message(int code, float value)
+{
+	int frames = static_cast<int>(Frames.size());
+	switch (code)
+	{
+	case 113:
+		ShowFt2Frame(0);
+		break;
+	case 114:
+		ShowFt2Frame(frames - 1);
+		break;
+	case 115:
+	{
+		int bits = static_cast<int>(std::lround(value));
+		Target = (bits & 1) ? 0 : frames - 1;
+		Loop = (bits & 2) != 0;
+		if (Ft2Timer)
+			timer::kill(Ft2Timer);
+		Ft2Timer = timer::set(FrameTime, this, Ft2Step);
+		break;
+	}
+	case 116:
+		Target = static_cast<int8_t>(std::lround(value));
+		Loop = false;
+		if (Ft2Timer)
+			timer::kill(Ft2Timer);
+		Ft2Timer = timer::set(FrameTime, this, Ft2Step);
+		break;
+	case 117:
+		// The frame count is checked against the value first: a value past the end shows the last frame
+		if (value >= static_cast<float>(frames))
+			value = static_cast<float>(frames - 1);
+		ShowFt2Frame(static_cast<int>(std::lround(value)));
+		break;
+	case 118:
+	{
+		int next = Frame + 1;
+		if (next >= frames)
+			next = 0;
+		ShowFt2Frame(next);
+		break;
+	}
+	case 119:
+		Rest = static_cast<int8_t>(std::lround(value));
+		break;
+	case 1026:
+		ShowFt2Frame(Rest);
+		break;
+	default:
+		break;
+	}
+	return 0;
+}
+
+void TFT2Animation::Ft2Step(int, void* caller)
+{
+	auto a = static_cast<TFT2Animation*>(caller);
+	a->Ft2Timer = 0;
+	if (a->Frame < a->Target)
+	{
+		a->ShowFt2Frame(a->Frame + 1);
+		a->Ft2Timer = timer::set(a->FrameTime, a, Ft2Step);
+		return;
+	}
+	if (a->Frame > a->Target)
+	{
+		a->ShowFt2Frame(a->Frame - 1);
+		a->Ft2Timer = timer::set(a->FrameTime, a, Ft2Step);
+		return;
+	}
+	// Arrived: jump to the other end (from frame 0) or to the rest frame, then loop or tell the rules
+	a->ShowFt2Frame(a->Frame == 0 ? static_cast<int>(a->Frames.size()) - 1 : a->Rest);
+	if (a->Loop)
+		a->Ft2Timer = timer::set(a->FrameTime, a, Ft2Step);
+	else if (Ft2Arrived)
+		Ft2Arrived(a);
 }
 
 void TFT2Animation::AddFrames(int groupIndex)
@@ -120,6 +220,8 @@ void TFT2Animation::Tick(int, void* caller)
 
 int TFT2Animation::Message(MessageCode code, float value)
 {
+	if (code == MessageCode::Reset)
+		Ft2Message(1026, value); // FT2 1026: back to the rest frame
 	// Timers are cleared on a new game; keep auto-started animations running
 	if ((code == MessageCode::Reset || code == MessageCode::NewGame) && AutoStart)
 	{

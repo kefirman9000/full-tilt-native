@@ -46,6 +46,8 @@ int TSink::Message(MessageCode code, float value)
 	case MessageCode::TSinkResetTimer:
 		if (value < 0.0f)
 			value = TimerTime;
+		EjectTag = Ft2NextEjectTag;
+		Ft2NextEjectTag = 0;
 		timer::set(value, this, TimerExpired);
 		break;
 	case MessageCode::PlayerChanged:
@@ -102,8 +104,11 @@ void TSink::TimerExpired(int timerId, void* caller)
 	}
 }
 
+int TSink::Ft2NextEjectTag = 0;
+
 void TSink::PlaceEjectedBall(TBall* ball) const
 {
 	ball->CollisionMask = EjectMask;
+	ball->Ft2Tag = EjectTag;
 	ball->Position.Z = ball->Radius + EjectZ;
 }

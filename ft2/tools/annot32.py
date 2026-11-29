@@ -14,12 +14,16 @@ def s_at(va):
     except Exception: return None
 data = [s for s in p.secs if s[0] in ('DATA', '.data')]
 names = {}
+ALLOWED = set()
+if __import__('os').environ.get('PARTS'):
+    for l in open(__import__('os').environ['PARTS']):
+        ALLOWED.update(re.findall(r'[A-Za-z_][A-Za-z0-9_]+', l))
 for s in p.secs:
     if s[0] in ('CODE', '.text'): continue
     for off in range(s[3], s[3] + s[4] - 4, 4):
         v = struct.unpack_from('<I', b, off)[0]
         n = s_at(v) if v else None
-        if n:
+        if n and (not ALLOWED or n in ALLOWED):
             va = p.off2va(off)
             names[va + 4] = n
 names[int(__import__('os').environ.get('TABLEVAR','0x440dc4'),16)] = 'TABLE'

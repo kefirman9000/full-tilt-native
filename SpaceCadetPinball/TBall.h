@@ -33,6 +33,7 @@ public :
 	vector2 RampFieldForce{};
 	TCollisionComponent* CollisionComp;
 	int CollisionMask;
+	int Ft2Tag = 0; // FT2 ball +0x140: who put the ball out (see TSink::Ft2NextEjectTag)
 	TEdgeSegment* Collisions[16]{};
 	int EdgeCollisionCount;
 	bool EdgeCollisionResetFlag{};

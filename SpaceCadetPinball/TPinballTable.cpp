@@ -749,6 +749,7 @@ TBall* TPinballTable::AddBall(vector2 position)
 		ball->EdgeCollisionCount = 0;
 		ball->CollisionFlag = 0;
 		ball->CollisionMask = 1;
+		ball->Ft2Tag = 0;
 		ball->CollisionComp = nullptr;
 	}
 	else

@@ -12,6 +12,7 @@
 #include "ft1_control.h"
 #include "ft1_dragon.h"
 #include "ft1_pirates.h"
+#include "ft2_hero.h"
 
 #include "control.h"
 #include "ft1_strings.h"
@@ -162,6 +163,8 @@ bool ft1_control::Link(TPinballTable* table)
 			ftlog::Line("FT1 rules: PIRATES.EXE not found next to PIRATES.DAT; table messages will be missing");
 		return ft1_pirates::Link(table); // development: the translation of PIRATES.EXE's rules (ft1_pirates.h)
 	}
+	if (IsTable("HERO.DAT") && ft2_hero::Wanted())
+		return ft2_hero::Link(table); // development: the translation of hero.exe's rules (ft2_hero.h)
 	if (Active)
 		ftlog::Line("FT1 rules: " + std::to_string(Ported) + " components use recovered rules");
 	return Active;
@@ -171,6 +174,7 @@ void ft1_control::Clear()
 {
 	ft1_dragon::Clear();
 	ft1_pirates::Clear();
+	ft2_hero::Clear();
 	Active = false;
 	Ported = 0;
 	LastHit = nullptr;
@@ -178,7 +182,7 @@ void ft1_control::Clear()
 
 bool ft1_control::Handle(MessageCode code, TPinballComponent* cmp)
 {
-	if (ft1_dragon::Handle(code, cmp) || ft1_pirates::Handle(code, cmp))
+	if (ft1_dragon::Handle(code, cmp) || ft1_pirates::Handle(code, cmp) || ft2_hero::Handle(code, cmp))
 		return true;
 	if (!Active || !cmp || !cmp->Control)
 		return false;

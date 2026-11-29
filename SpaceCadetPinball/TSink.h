@@ -27,4 +27,8 @@ public:
 	int EjectMask = 1;
 	float EjectZ = 0.0f;
 	void PlaceEjectedBall(TBall* ball) const;
+	// FT2: the rules set the engine global 0x4464e8 before telling a sink to eject (67); the sink keeps it (+0xa5)
+	// and the ball it puts out carries it (+0x140), e.g. 3 = thrown by one of Captain Hero's henchmen
+	static int Ft2NextEjectTag;
+	int EjectTag = 0;
 };
