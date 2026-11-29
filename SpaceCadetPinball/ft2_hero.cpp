@@ -3346,6 +3346,8 @@ namespace
 
 	void StartBattle(int mode)
 	{
+		if (mode)
+			ftlog::Line("Captain Hero rules: battle " + std::to_string(mode) + " starts");
 		bool battle = mode >= 1 && mode <= 6;
 		bool timed = false;
 		float seconds = 0.0f;
@@ -3470,6 +3472,8 @@ namespace
 	void EndBattle(int success)
 	{
 		auto mode = g_43d088;
+		if (mode)
+			ftlog::Line("Captain Hero rules: battle " + std::to_string(mode) + (success ? " won" : " over"));
 		bool battle = mode >= 1 && mode <= 6;
 		switch (mode)
 		{
@@ -3819,7 +3823,7 @@ namespace
 		FloaterRelease(g_441bc8);
 	}
 
-	void TauntKey(int key) // 0x408c20: '_' the next warning (5 s), '`' "Holy cow..." (3 s)
+	void TauntKey(int key) // 0x408c20: 0x5f (a nudge too hard) the next warning for 5 s, 0x60 (tilt) "Holy cow..."
 	{
 		if (key == 0x5f)
 		{
@@ -3836,7 +3840,7 @@ namespace
 		}
 	}
 
-	void CheatKey(int key) // 0x408ccc: '0'-'6' start that battle
+	void HeroCheatKey(int key) // 0x408ccc: '0'-'6' start that battle
 	{
 		if (key < '0' || key > '9')
 			return;
@@ -4180,11 +4184,14 @@ bool ft2_hero::TableHandler(MessageCode code)
 	return true;
 }
 
-void ft2_hero::Key(int key)
+void ft2_hero::Event(int event)
 {
-	if (!Active || pb::IsDemo())
-		return;
-	TauntKey(key);
-	if (pb::cheat_mode)
-		CheatKey(key);
+	if (Active && !pb::IsDemo())
+		TauntKey(event);
+}
+
+void ft2_hero::CheatKey(int key)
+{
+	if (Active && !pb::IsDemo() && pb::cheat_mode)
+		HeroCheatKey(key);
 }

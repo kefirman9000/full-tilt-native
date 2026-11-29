@@ -2,6 +2,7 @@
 #include "table_guide.h"
 #include "rumble.h"
 #include "TPinballTable.h"
+#include "ft2_hero.h"
 #include "ft2_boxes.h"
 #include "ft2_floaters.h"
 
@@ -406,6 +407,7 @@ void TPinballTable::tilt(float time)
 {
 	if (!TiltLockFlag && !BallInDrainFlag)
 	{
+		ft2_hero::Event(0x60); // Full Tilt 2's notice to the rules (pbctrl 0x42a568)
 		pb::InfoTextBox->Clear();
 		pb::MissTextBox->Clear();
 		pb::InfoTextBox->Display(pb::get_rc_string(Msg::STRING136), -1.0);

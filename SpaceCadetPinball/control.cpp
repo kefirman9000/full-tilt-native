@@ -921,6 +921,8 @@ void control::handler(MessageCode code, TPinballComponent* cmp)
 
 void control::pbctrl_bdoor_controller(char key)
 {
+	ft2_hero::CheatKey(key); // Captain Hero's '0'-'6' (hero.exe 0x408ccc)
+
 	// Buffer large enough for longest cheat + null
 	static char cheatBuffer[11 + 1]{};
 	static const char* bufferEnd = &cheatBuffer[11];

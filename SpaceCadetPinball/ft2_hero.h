@@ -18,5 +18,6 @@ namespace ft2_hero
 	void Clear();
 	bool Handle(MessageCode code, TPinballComponent* cmp); // a part's message to the rules
 	bool TableHandler(MessageCode code);                    // the table's own messages (0x407320)
-	void Key(int key);                                      // 0x408c20 / 0x408ccc
+	void Event(int event);                                  // the engine's notices 0x5f (tilt warning), 0x60 (tilt): 0x408c20
+	void CheatKey(int key);                                 // '0'-'6' with cheats on: 0x408ccc
 }

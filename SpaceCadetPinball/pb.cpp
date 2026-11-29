@@ -1,6 +1,7 @@
 #include "pch.h"
 #include "selftest.h"
 #include "pb.h"
+#include "ft2_hero.h"
 #include "ft2_control.h"
 #include <fstream>
 
@@ -397,10 +398,16 @@ void pb::frame(float dtMilliSec, bool composite)
 	}
 	if (!MainTable->TiltLockFlag)
 	{
+		static bool warned = false;
 		if (nudge::nudge_count > 0.5f)
 		{
 			InfoTextBox->Display(get_rc_string(Msg::STRING126), 2.0);
+			if (!warned)
+				ft2_hero::Event(0x5f); // Full Tilt 2's notice to the rules (hero.exe 0x408c20)
+			warned = true;
 		}
+		else
+			warned = false;
 		if (nudge::nudge_count > 1.0f)
 			MainTable->tilt(time_now);
 	}
