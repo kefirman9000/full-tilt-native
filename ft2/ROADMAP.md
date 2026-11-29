@@ -96,3 +96,26 @@
 - s_hole19 drops a locked ball into the lock lane below (between s_oneway7 and s_oneway12); s_oneway7 counts kept
   balls rolling out.
 - Left: the info box's own engine messages and timed texts, the picture font (pictures show as their letters).
+
+## One-to-one translation of everything (started 2026-11-28)
+Goal: every function of each table's rules module, and every Full Tilt 2 engine feature those rules use,
+translated from the original exes (as Dragon's Keep and Skulduggery already are), not re-created.
+Sources: Ghidra C of hero.exe / Alien.exe / mad.exe (/home/claude/re/out on the dev machine) plus the
+disassembly folded into one-line calls (ft2/tools: annot.py -> lift32.py), names from the rule tables.
+
+FT2 engine (common\src of the exes) still to translate:
+- [ ] scoreman.cpp: the HUD boxes from the DAT `boxes` group (player, ball count, score, jackpot, super jackpot,
+      notify, skill shot, game over, extra ball, player 1-4 scores, multiplier, time), each with its font
+      (floater_font_a / _c / _big_a) and alignment; 0x409d9c shows a text in box N for N seconds
+- [ ] scoreman / floater.cpp / fontman.cpp: floating texts and scores over the parts (EmitText 0x40a010 styles
+      0/1/2, EmitScore 0x40a374)
+- [ ] cdaudio.cpp: the per-table music tracks (tabf1-8 in Hero) and track switching (0x40c928)
+- [x] blockers (multi-position, codes FT1 + 2), sinks (eject layer / height), gates 64/65, captive ball (1037)
+
+Rules, function by function (rule table entries / functions in the module):
+- [ ] Captain Hero: hero\src\control.cpp 0x40107c-0x40943c, 245 functions, rule table 133 entries at 0x4403a0
+- [ ] Alien Daze: 0x429000-0x43a000 (alien_ctrl_funcs), rule table 63 entries
+- [ ] Mad Scientist: mad.exe control module, rule table in ft2/mad_rules.md
+- [x] Dragon's Keep (DRAGON.EXE segment 23), Skulduggery (PIRATES.EXE segment 23)
+- [ ] Dragon's Keep / Skulduggery leftovers: 23:0000 attract texts, 23:00db / 23:0115 the info box's own
+      engine messages (Player N, Ball N, Game Over ... texts 2001-2018), 23:7afe cheat keys
