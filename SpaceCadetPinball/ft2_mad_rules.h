@@ -1,0 +1,20 @@
+#pragma once
+
+class TPinballTable;
+class TPinballComponent;
+enum class MessageCode;
+
+// Mad Scientist's rules, translated one to one from mad.exe (mad\src\control.cpp, 0x42c500-0x433250, 180
+// functions; rule table 0x444004, 53 entries; tag list 0x444354, 266 entries; light sequences set up by 0x4332d4).
+// Conventions as ft2_hero.h.
+//
+// Work in progress: not built or linked until every function is translated (then FT2_MAD_FULL=1).
+namespace ft2_mad_rules
+{
+	bool Wanted();
+	bool Link(TPinballTable* table);
+	void Clear();
+	bool Handle(MessageCode code, TPinballComponent* cmp);
+	bool TableHandler(MessageCode code);
+	void Event(int event);
+}
