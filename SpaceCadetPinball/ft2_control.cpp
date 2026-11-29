@@ -19,6 +19,7 @@
 #include "TCollisionComponent.h"
 #include "TLine.h"
 #include "selftest.h"
+#include "ft2_floaters.h"
 #include "TCircle.h"
 #include "zdrv.h"
 #include "render.h"
@@ -1744,6 +1745,10 @@ void ft2_control::handler(MessageCode code, TPinballComponent* caller)
 	auto t = table();
 	if (!t || !caller)
 		return;
+
+	static bool floatTest = pb::DevDebug && getenv("FT2_FLOATTEST"); // floaters over every part hit (ft2_floaters)
+	if (floatTest && code == MessageCode::ControlCollision)
+		ft2_floaters::EmitText(1, caller, caller->GroupName ? caller->GroupName : "?", 0, 0, 3.0f);
 
 	if (dynamic_cast<TDrain*>(caller))
 	{

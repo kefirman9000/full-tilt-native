@@ -3,6 +3,7 @@
 #include "rumble.h"
 #include "TPinballTable.h"
 #include "ft2_boxes.h"
+#include "ft2_floaters.h"
 
 
 #include "control.h"
@@ -298,7 +299,10 @@ TPinballTable::TPinballTable(): TPinballComponent(nullptr, -1, false)
 			pb::MissTextBox = pb::FT2FullScreen ? makeBox({"mode_box", "brain_box", "super_jackpot_box", "jackpot_box"}) : pb::InfoTextBox;
 	}
 	if (pb::FT2FullScreen)
-		ft2_boxes::Load(this); // Full Tilt 2's own message boxes (scoreman.cpp), for the translated rules
+	{
+		ft2_boxes::Load(this);    // Full Tilt 2's own message boxes (scoreman.cpp), for the translated rules
+		ft2_floaters::Load(this); // and its floating texts (floater.cpp)
+	}
 	control::make_links(this);
 }
 
