@@ -2,7 +2,7 @@
 //
 // Conventions as ft2_hero.cpp / ft2_alien_rules.cpp: each function carries its original address, data globals keep
 // their address in their name, messages are written in Full Tilt 2 numbers through Msg() (ft2/ft1_engine.md).
-// Translated so far: 0x42c500 - 0x42cf50 (the rest follows in address order).
+// Translated so far: 0x42c500 - 0x42e0e0 (the rest follows in address order).
 
 #include "pch.h"
 #include <algorithm>
@@ -135,6 +135,74 @@ namespace
 	}
 
 	const float Forever = 1.0e9f;
+
+	// ---- the score (0x42d41c add_score; the table's 0x421df4 multiplies by +0x12d) ----
+	int Multiplier = 1;                    // table +0x12d
+	int g_444efc = 0;                      // no scoring (the attract mode)
+	TPinballComponent* g_44a7f0 = nullptr; // the part that scored last
+	void RuleCall(int code, TPinballComponent* comp); // 0x42d4ec
+
+	int TableAddScore(int points) // 0x421df4
+	{
+		auto t = Table();
+		auto added = points * Multiplier + t->ScoreAdded;
+		if (t->JackpotScoreFlag)
+			t->JackpotScore = std::min(t->JackpotScore + points, 10000000);
+		if (t->BonusScoreFlag)
+			t->BonusScore = std::min(t->BonusScore + points, 5000000);
+		t->CurScore += added;
+		if (t->CurScore > 1000000000)
+		{
+			t->CurScore -= 1000000000;
+			t->CurScoreE9++;
+		}
+		score::set(t->CurScoreStruct, t->CurScore);
+		return added;
+	}
+
+	int ScoreHit(TPinballComponent* comp, int points) // 0x42d41c
+	{
+		if (g_444efc)
+			return 0;
+		if (comp != g_44a7f0)
+		{
+			if (g_44a7f0)
+				RuleCall(79, g_44a7f0); // the last hit moved on
+			g_44a7f0 = comp;
+		}
+		auto added = TableAddScore(points);
+		if (comp)
+			ft2_floaters::EmitScore(comp, added); // 0x4018ec, 0.4 s
+		return added;
+	}
+
+	// 0x42d484: every `every` calls the value goes up by `add` (to `max`); the value before
+	int StepValue(int& value, int& count, int add, int every, int max)
+	{
+		auto old = value;
+		if (++count >= every)
+		{
+			value = std::min(value + add, max);
+			count = 0;
+		}
+		return old;
+	}
+
+	bool PartBusy(component_tag_base& tag) // 0x42d4b4: a light on, timed or flashing
+	{
+		auto light = dynamic_cast<TLight*>(tag.GetComponent());
+		return light && light->light_on();
+	}
+
+	int Emit(TPinballComponent* comp, const std::string& text, float seconds) // 0x401854 (style 1)
+	{
+		return ft2_floaters::EmitText(1, comp, text.c_str(), 0, 0, seconds);
+	}
+
+	int EmitId(TPinballComponent* comp, int textId, float seconds) // 0x401874 (style 1)
+	{
+		return ft2_floaters::EmitTextId(1, comp, textId, 0, 0, seconds);
+	}
 
 	void Box(int index, const std::string& text, float seconds) // 0x401314 / 0x401434 (by text id)
 	{
@@ -541,5 +609,374 @@ namespace
 			PodRun(Seq4447cc, g_4447f0);
 		else
 			PodBack(Seq4447cc, g_4447f0);
+	}
+
+	int FlaskLevel();      // 0x431e08
+	void FlaskShow();      // 0x431b94
+	int BrainPlace();      // 0x4319ac
+	void BrainShow();      // 0x431378
+
+	void FlaskLights(PlayerState&) // 0x42cff4
+	{
+		int lit = FlaskLevel() - 1; // 0 none, 1-4 the flask lights
+		Msg(flask_01, 17, lit == 0 ? 1.0f : 0.0f);
+		Msg(flask_02, 17, lit == 1 ? 1.0f : 0.0f);
+		Msg(flask_03, 17, lit == 2 ? 1.0f : 0.0f);
+		Msg(flask_04, 17, lit == 3 ? 1.0f : 0.0f);
+		FlaskShow();
+	}
+
+	void BodyLights(PlayerState& p) // 0x42d0e0: the monster's parts found (none while being built)
+	{
+		if (BrainPlace() >= 1)
+		{
+			for (auto body : {&body01a, &body02a, &body03a, &body04a, &body05a, &body06a})
+				Msg(*body, 17, 0.0f);
+		}
+		else
+		{
+			Msg(body01a, 17, static_cast<float>(p.Parts[1]));
+			Msg(body02a, 17, static_cast<float>(p.Parts[4]));
+			Msg(body03a, 17, static_cast<float>(p.Parts[0]));
+			Msg(body04a, 17, static_cast<float>(p.Parts[2]));
+			Msg(body05a, 17, static_cast<float>(p.Parts[5]));
+			Msg(body06a, 17, static_cast<float>(p.Parts[3]));
+		}
+		BodiesOff();
+	}
+
+	void BrainLight(PlayerState& p) // 0x42d244
+	{
+		Msg(brain, 17, p.s44 > 0 && p.s50 ? 1.0f : 0.0f);
+		BrainShow();
+	}
+
+	void JackpotBox(PlayerState& p) // 0x42d290: box 1
+	{
+		char text[128];
+		snprintf(text, sizeof text, Text(2041).c_str(), static_cast<long>(p.Jackpot)); // Jackpot\n%ld
+		Box(1, text, Forever);
+	}
+
+	void AddJackpot(PlayerState& p, int points) // 0x42d2dc: times the multiplier, up to 10,000,000
+	{
+		p.Jackpot = std::min(p.Jackpot + Multiplier * points, 10000000);
+		JackpotBox(p);
+	}
+
+	void RestorePlayer(PlayerState& p) // 0x42cf50
+	{
+		Diverters(p);
+		FlaskLights(p);
+		BodyLights(p);
+		BrainLight(p);
+		// 0x42d288: nothing
+		JackpotBox(p);
+	}
+
+	void NewGameState() // 0x42d310 (the parts' own per-player fields are reset by the table, 0x41a384)
+	{
+		for (auto& s : Saved)
+			ClearPlayer(s);
+		ClearPlayer(St);
+		RestorePlayer(St);
+	}
+
+	void SwitchPlayer(int from, int to) // 0x42d384 (the parts swap theirs with the table, 0x41a3a4)
+	{
+		Saved[from] = St;
+		St = Saved[to];
+		RestorePlayer(St);
+	}
+
+	// ---- the plunger corks (0x42d534 - 0x42d650) ----
+	int g_444f40 = 0;
+
+	void CorkStep(int, void*) // 0x42d534: the light runs up the corks
+	{
+		component_tag_base *off = nullptr, *on = nullptr;
+		bool slow = true;
+		switch (g_444f40)
+		{
+		case 0: on = &cork01; slow = false; break;
+		case 1: off = &cork01; on = &cork03; slow = false; break;
+		case 2: off = &cork03; on = &cork05; break;
+		case 3: off = &cork05; on = &cork04; break;
+		case 4: off = &cork04; on = &cork03; break;
+		case 5: off = &cork03; on = &cork02; break;
+		case 6: off = &cork02; on = &cork01; break;
+		default: slow = false; break;
+		}
+		if (off)
+			Msg(*off, 17, 0.0f);
+		if (on)
+			Msg(*on, 17, 1.0f);
+		if (++g_444f40 <= 6)
+			timer::set(slow ? 0.1f : 0.03f, nullptr, CorkStep);
+	}
+
+	void CorksStart() // 0x42d650
+	{
+		g_444f40 = 0;
+		CorkStep(0, nullptr);
+	}
+
+	// ---- the plunger (0x42d668 - 0x42d6f8) ----
+	int g_444f44 = 0;                // the "Launch Ball" floater
+	int g_444f48 = 0;                // a ball in the shooter lane
+	int g_444f4c = 0, g_444f54 = 0;  // the pull sound, the auto release
+	int g_444f50 = 0;                // released
+
+	void PullSound(int, void*) // 0x42d668: wave35 every 0.25 s until released
+	{
+		KillTimer(g_444f4c);
+		if (!g_444f50)
+		{
+			Play(wave35);
+			g_444f4c = timer::set(0.25f, nullptr, PullSound);
+		}
+		else
+			g_444f50 = 0;
+	}
+
+	void AutoRelease(int, void*) // 0x42d6bc
+	{
+		Play(wave27);
+		KillTimer(g_444f54);
+		g_444f50 = 1;
+		BubblesDown();
+	}
+
+	void SkillArm(int code); // 0x432d10
+
+	void Rule_42d6f8(MessageCode code, TPinballComponent*)
+	{
+		switch (static_cast<int>(code))
+		{
+		case 1017: // a new ball
+			SkillArm(1017);
+			Multiplier = 1;
+			g_44a7f0 = nullptr;
+			Msg(cork01, 17, 1.0f);
+			Msg(cork02, 17, 0.0f);
+			Msg(cork03, 17, 0.0f);
+			Msg(cork04, 17, 0.0f);
+			Msg(cork05, 17, 0.0f);
+			g_444f40 = 0;
+			timer::kill(CorkStep); // 0x4295f8
+			FloaterRelease(g_444f44);
+			g_444f44 = EmitId(plunger.GetComponent(), 3000, Forever); // Launch Ball
+			Play(wave39);
+			g_444f48 = 1;
+			KillTimer(g_444f4c);
+			KillTimer(g_444f54);
+			break;
+		case 1004: // pulled
+			if (!g_444f48)
+				break;
+			Play(wave64);
+			KillTimer(g_444f4c);
+			g_444f4c = timer::set(0.25f, nullptr, PullSound);
+			g_444f50 = 0;
+			BubblesRun();
+			break;
+		case 1005: // released
+		case 1009:
+			if (g_444f48)
+			{
+				CorksStart();
+				FloaterRelease(g_444f44);
+				EmitId(plasma_drop01.GetComponent(), 3002, 5.0f); // Targets Activate Plasma Field
+				EmitId(pod02a.GetComponent(), 3502, 5.0f);        // Teleporter
+				Play(wave27);
+				g_444f50 = 1;
+				BubblesDown();
+			}
+			else if (!g_444f50)
+			{
+				g_444f50 = 1;
+				BubblesDown();
+			}
+			break;
+		case 1019: // relaunched: released by itself after 1.56 s
+			Play(wave39);
+			KillTimer(g_444f4c);
+			g_444f4c = timer::set(0.5f, nullptr, PullSound);
+			g_444f50 = 0;
+			KillTimer(g_444f54);
+			g_444f54 = timer::set(1.56f, nullptr, AutoRelease);
+			BubblesRun();
+			break;
+		default:
+			break;
+		}
+	}
+
+	// ---- the shoot again light (0x42d994 - 0x42daa4): the ball save ----
+	int g_444f58 = 0, g_444f5c = 2; // its timer; 0 lit, 1 flashing the last 5 s, 2 off
+
+	void SaveLight(int, void*) // 0x42d994
+	{
+		if (g_444f5c == 0)
+		{
+			g_444f5c = 1;
+			Msg(shoot_again_light, 17, 0.0f);
+			Msg(shoot_again_light, 4, 0.0f);
+			g_444f58 = timer::set(5.0f, nullptr, SaveLight);
+		}
+		else if (g_444f5c == 1)
+		{
+			g_444f5c = 2;
+			Msg(shoot_again_light, 28, 0.0f);
+		}
+	}
+
+	void SaveOff() // 0x42da10
+	{
+		Msg(shoot_again_light, 28, 0.0f);
+		KillTimer(g_444f58);
+		g_444f5c = 2;
+	}
+
+	void BallSave(float seconds) // 0x42da48
+	{
+		SaveOff();
+		g_444f5c = 0;
+		Msg(shoot_again_light, 17, 1.0f);
+		g_444f58 = timer::set(seconds - 5.0f, nullptr, SaveLight);
+	}
+
+	bool BallSaveOn() // 0x42daa4
+	{
+		return g_444f5c != 2;
+	}
+
+	// 0x42dab8 - plunger_oneway: the gate swings; the first time each ball, a 15 s ball save
+	int g_444f60 = 0;
+
+	void Rule_42dab8(MessageCode code, TPinballComponent*)
+	{
+		auto c = static_cast<int>(code);
+		if (c == 76)
+		{
+			Msg(plunger_oneway_animation, 59, 4.0f);
+			Msg(plunger_oneway_animation, 60, 0.0f);
+			if (g_444f60)
+			{
+				BallSave(15.0f);
+				g_444f60 = 0;
+			}
+			g_444f48 = 0;
+		}
+		else if (c == 1017)
+		{
+			g_444f60 = 1;
+			SaveOff();
+		}
+	}
+
+	// ---- the beaker bumpers and the slingshots (0x42db2c - 0x42dc20) ----
+	int g_444f64 = 1000, g_444f68 = 1000, g_444f6c = 10000, g_444f70 = 10, g_444f7c = 400;
+	int g_444f74 = 1000, g_444f78 = 0; // the bumpers' value, hits towards the next step
+
+	void BumpersUp() // 0x42db2c
+	{
+		if (g_444f74 < g_444f6c)
+		{
+			g_444f74 += g_444f68;
+			g_444f78 = 0;
+		}
+	}
+
+	void BumpersMax() // 0x42db54
+	{
+		g_444f74 = g_444f6c;
+		g_444f78 = 0;
+	}
+
+	// 0x42db6c: 1,000 up by 1,000 every 10 hits to 10,000; the bugs run
+	void Rule_42db6c(MessageCode code, TPinballComponent* caller)
+	{
+		auto c = static_cast<int>(code);
+		if (c == 76)
+		{
+			ScoreHit(caller, StepValue(g_444f74, g_444f78, g_444f68, g_444f70, g_444f6c));
+			if (g_444f78 == 0)
+				Play(wave02);
+			else
+				Play(wave01);
+			BugHit(caller);
+		}
+		else if (c == 1017)
+		{
+			g_444f74 = g_444f64;
+			g_444f78 = 0;
+			BugsFirst();
+		}
+	}
+
+	void Rule_42dc20(MessageCode code, TPinballComponent* caller) // the slingshots: 400
+	{
+		if (static_cast<int>(code) != 76)
+			return;
+		ScoreHit(caller, g_444f7c);
+		Play(wave01);
+	}
+
+	// ---- the monster targets monster_drop01..07 and their knife switches (0x42dc50 - 0x42e0e0) ----
+	int g_444f80 = 15000, g_444f84 = 60000, g_444f88 = 15000, g_444f8c = 100000; // the monster targets' values
+	int g_444f90 = 0, g_444f94 = 0;
+	int g_44a9e8[7] = {};    // each target down
+	int g_444f98 = 0, g_444f9c = 0, g_444fa0 = 0;
+	component_tag_base* MonsterDrops[7] = {&monster_drop01, &monster_drop02, &monster_drop03, &monster_drop04,
+	                                       &monster_drop05, &monster_drop06, &monster_drop07};
+	component_tag_base* KnivesA[7] = {&knife_switch01a, &knife_switch02a, &knife_switch03a, &knife_switch04a,
+	                                  &knife_switch05a, &knife_switch06a, &knife_switch07a};
+	component_tag_base* KnivesB[7] = {&knife_switch01b, &knife_switch02b, &knife_switch03b, &knife_switch04b,
+	                                  &knife_switch05b, &knife_switch06b, &knife_switch07b};
+	component_tag_base* MonsterLights[7] = {&monster_light01, &monster_light02, &monster_light03, &monster_light04,
+	                                        &monster_light05, &monster_light06, &monster_light07};
+
+	void MonstersUp() // 0x42dc50
+	{
+		g_444f90 = 0;
+		for (auto& d : g_44a9e8)
+			d = 0;
+		g_444f94 = 0;
+		for (auto t : MonsterDrops)
+			Msg(*t, 56, 0.0f);
+		for (int i = 0; i < 7; i++)
+		{
+			Msg(*KnivesA[i], 17, 0.0f);
+			Msg(*KnivesB[i], 17, 1.0f);
+		}
+		for (auto l : MonsterLights)
+			Msg(*l, 17, 0.0f);
+	}
+
+	void MonstersDown() // 0x42de98
+	{
+		for (auto t : MonsterDrops)
+			Msg(*t, 55, 0.0f);
+		for (int i = 0; i < 7; i++)
+		{
+			Msg(*KnivesA[i], 17, 1.0f);
+			Msg(*KnivesB[i], 17, 0.0f);
+		}
+		for (auto l : MonsterLights)
+			Msg(*l, 17, 0.0f);
+	}
+
+	void LifeStart() // 0x42e0bc
+	{
+		g_444f98 = g_444f80;
+		g_444f9c = 0;
+		g_444fa0 = 0;
+		MonstersUp();
+	}
+
+	void LifeEnd() // 0x42e0e0
+	{
+		MonstersUp();
 	}
 }
