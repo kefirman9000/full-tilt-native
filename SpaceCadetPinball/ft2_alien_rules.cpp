@@ -2,7 +2,7 @@
 //
 // Conventions as ft2_hero.cpp: each function carries its original address, data globals keep their address in
 // their name (g_448a70), messages are written in Full Tilt 2 numbers through Msg() (ft2/ft1_engine.md).
-// Translated so far: 0x42c418 - 0x42e510 (the rest follows in address order: next 0x42e82c).
+// Translated so far: 0x42c418 - 0x42e510 (the rest follows in address order: next 0x42ef54).
 
 #include "pch.h"
 #include <algorithm>
@@ -1185,5 +1185,187 @@ namespace
 		GroupMsg(loop_lights, 33, 0.5f);
 		Msg(v_lite72, 1, 0.0f);
 		GroupMsg(landing_lights, 33, 0.5f);
+	}
+
+	// ---- the space alien bank a_drop07..05 (0x42e82c - 0x42eabc) ----
+	void SpaceBankUp(int, void*) // 0x42e82c
+	{
+		Msg(v_lite94, 28, 0.0f);
+		Msg(v_lite95, 28, 0.0f);
+		Msg(v_lite96, 28, 0.0f);
+		TargetUp(a_drop07);
+		TargetUp(a_drop06);
+		TargetUp(a_drop05);
+	}
+
+	// 0x42e88c: during the Joy Ride the bank plays tag with the next vehicle (texts 3227-3235), 1,000,000
+	void PlayTag(TPinballComponent* comp)
+	{
+		Play(wave69);
+		ScoreHit(comp, 1000000);
+		Emit(1, comp, Text(3227 + g_448b10), 5.0f);
+		if (++g_448b10 > 8)
+			g_448b10 = 0;
+		SpaceBankUp(0, nullptr);
+		Msg(v_lite94, 4, 0.0f);
+		Msg(v_lite95, 4, 0.0f);
+		Msg(v_lite96, 4, 0.0f);
+	}
+
+	// 0x42e964: all three down lights the magnet (s_mag01, v_lite84) - 50,000; in the Joy Ride the tag
+	void SpaceBankHit(TPinballComponent* comp)
+	{
+		int down = 0;
+		if (TargetDown(comp, a_drop07) == 1)
+		{
+			Msg(v_lite94, 27, 0.0f);
+			down++;
+		}
+		if (TargetDown(comp, a_drop06) == 1)
+		{
+			Msg(v_lite95, 27, 0.0f);
+			down++;
+		}
+		if (TargetDown(comp, a_drop05) == 1)
+		{
+			Msg(v_lite96, 27, 0.0f);
+			down++;
+		}
+		bool joyRide = g_44353c == 3 && g_448a70;
+		if (down == 3)
+		{
+			if (joyRide)
+			{
+				PlayTag(comp);
+				return;
+			}
+			ScoreHit(comp, 50000); // 0x440ffc
+			Msg(v_lite94, 15, 0.0f);
+			Msg(v_lite95, 15, 0.0f);
+			Msg(v_lite96, 15, 0.0f);
+			Msg(v_lite84, 27, 0.0f);
+			Msg(s_mag01, 77, 0.0f);
+		}
+		else if (joyRide)
+			ScoreHit(comp, 25000);
+		else
+			ScoreHit(comp, 10000); // 0x440ff8
+	}
+
+	void AbductHit(int code, TPinballComponent* comp);
+	void ReassembleHit(int code, TPinballComponent* comp);
+
+	// 0x42eabc - a_drop07..05: the jackpot 5,000; the mission's own rule in Abduct Humans / Re-assemble
+	void Rule_42eabc(MessageCode code, TPinballComponent* caller)
+	{
+		auto c = static_cast<int>(code);
+		if (c == 76)
+		{
+			Play(wave09);
+			AddJackpot(caller, 5000);
+			if (g_44353c == 1 && g_448a70)
+				AbductHit(c, caller);
+			else if (g_44353c == 4 && g_448a70)
+				ReassembleHit(c, caller);
+			else
+				SpaceBankHit(caller);
+		}
+		else if (c == 1017)
+			SpaceBankUp(0, nullptr);
+	}
+
+	// ---- the recharge targets a_drop01 / 02 and the power reserve (0x42eb4c - 0x42ee54) ----
+	int g_448b90 = 0;
+
+	void RechargeUp(int, void*) // 0x42eb4c
+	{
+		TargetUp(a_drop01);
+		TargetUp(a_drop02);
+		Msg(recharge_upper_light, 28, 0.0f);
+		Msg(recharge_lower_light, 28, 0.0f);
+	}
+
+	// 0x42eb8c: both down opens the power reserve (15,000) and lights the next of three reserve lights
+	void RechargeHit(TPinballComponent* comp)
+	{
+		auto lower = TargetDown(comp, a_drop01);
+		auto upper = TargetDown(comp, a_drop02);
+		if (lower == 1)
+			Msg(recharge_lower_light, 27, 0.0f);
+		if (upper == 1)
+			Msg(recharge_upper_light, 27, 0.0f);
+		if (lower != 1 || upper != 1)
+		{
+			ScoreHit(comp, 6000); // 0x4411dc
+			return;
+		}
+		Activate(power_reserve_intake, true);
+		Activate(power_reserve_outlet, true);
+		Msg(power_reserve_door, 27, 0.0f);
+		Msg(power_reserve_light, 27, 0.0f);
+		ScoreHit(comp, 15000); // 0x4411e0
+		g_448b90 = timer::set(1.0f, nullptr, RechargeUp);
+		int lit = 0;
+		if (Msg(v_lite64, 2, 0.0f))
+			lit++;
+		if (Msg(v_lite63, 2, 0.0f))
+			lit++;
+		if (Msg(v_lite62, 2, 0.0f))
+			lit++;
+		component_tag_base* next = lit == 0 ? &v_lite64 : lit == 1 ? &v_lite63 : lit == 2 ? &v_lite62 : nullptr;
+		if (next)
+		{
+			Msg(*next, 27, 0.0f);
+			EmitId(1, next->GetComponent(), 3004, 5.0f); // Reserve Power
+		}
+	}
+
+	void Rule_42ed5c(MessageCode code, TPinballComponent* caller) // a_drop01 / a_drop02
+	{
+		auto c = static_cast<int>(code);
+		if (c == 76)
+		{
+			Play(wave11);
+			AddJackpot(caller, 5000);
+			if (g_44353c == 1 && g_448a70)
+				AbductHit(c, caller);
+			else
+				RechargeHit(caller);
+		}
+		else if (c == 1017)
+		{
+			KillTimer(g_448b90);
+			TargetUp(a_drop01);
+			TargetUp(a_drop02);
+			Msg(recharge_upper_light, 28, 0.0f);
+			Msg(recharge_lower_light, 28, 0.0f);
+			Msg(v_lite64, 28, 0.0f);
+			Msg(v_lite63, 28, 0.0f);
+			Msg(v_lite62, 28, 0.0f);
+		}
+	}
+
+	// 0x42ee54: a reserve used: the last lit goes out; with the last one the power reserve closes
+	void ReserveUsed()
+	{
+		int lit = 0;
+		if (Msg(v_lite64, 2, 0.0f))
+			lit++;
+		if (Msg(v_lite63, 2, 0.0f))
+			lit++;
+		if (Msg(v_lite62, 2, 0.0f))
+			lit++;
+		if (lit == 1)
+		{
+			Msg(v_lite64, 28, 0.0f);
+			Activate(power_reserve_intake, false);
+			Activate(power_reserve_outlet, false);
+			Msg(power_reserve_light, 28, 0.0f);
+			Msg(power_reserve_door, 28, 0.0f);
+		}
+		else if (lit == 2)
+			Msg(v_lite63, 28, 0.0f);
+		else if (lit == 3)
+			Msg(v_lite62, 28, 0.0f);
 	}
 }
