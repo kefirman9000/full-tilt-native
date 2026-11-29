@@ -31,6 +31,8 @@ public:
 	static scoreStruct* dup(scoreStruct* score, int scoreIndex);
 	static void load_msg_font(LPCSTR lpName);
 	static score_msg_font_type* load_font(LPCSTR lpName);
+	// A font from its first group (' '; the glyphs follow, one group each): Full Tilt 2's box fonts
+	static score_msg_font_type* load_font_group(int groupIndex);
 	static void unload_msg_font();
 	static void erase(scoreStruct* score, int blitFlag);
 	static void set(scoreStruct* score, int value);

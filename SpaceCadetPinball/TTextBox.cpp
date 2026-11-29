@@ -203,6 +203,11 @@ void TTextBox::Draw()
 	else
 		gdrv::fill_bitmap(render::vscreen, Width, Height, OffsetX, OffsetY, 0);
 
+	// Full Tilt 2's boxes (ft2_boxes) are placed for its own 640 x 480 view; with the side panel their texts are
+	// shown there instead
+	if (Align >= 0 && render::BoxesInSidePanel())
+		return;
+
 	bool display = false;
 	while (CurrentMessage)
 	{
@@ -252,12 +257,14 @@ void TTextBox::Draw()
 
 		// Textboxes in FT display texts centered
 		auto offY = OffsetY;
-		if (pb::FullTiltMode)
+		if (pb::FullTiltMode && (Align < 0 || Align == 1))
 			offY += (Height - textHeight) / 2;
 		for (auto line : lines)
 		{
 			auto offX = OffsetX;
-			if (pb::FullTiltMode)
+			if (Align == 2)
+				offX += Width - line.Width;
+			else if (pb::FullTiltMode && Align != 0)
 				offX += (Width - line.Width) / 2;
 			for (auto text = line.Start; text < line.End; text++)
 			{

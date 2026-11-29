@@ -14,6 +14,9 @@ public:
 	int Timer;
 	gdrv_bitmap8* BgBmp;
 	score_msg_font_type* Font;
+	// Full Tilt 2 boxes (ft2_boxes): 0 left / top, 1 centred both ways, 2 right / top (scoreman.cpp 0x409d9c);
+	// -1: the Full Tilt default, centred
+	int Align = -1;
 	TTextBoxMessage* CurrentMessage;
 	TTextBoxMessage* PreviousMessage;
 

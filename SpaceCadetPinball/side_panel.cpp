@@ -1,4 +1,5 @@
 #include "pch.h"
+#include "ft2_boxes.h"
 #include <sstream>
 #include "side_panel.h"
 
@@ -263,6 +264,8 @@ namespace
 	// standing text (GAME OVER). During play the standing text is just "Player 1", which the display shows anyway.
 	const char* live_message()
 	{
+		if (auto boxed = ft2_boxes::PanelMessage(pb::game_mode != GameModes::InGame))
+			return boxed;
 		for (auto box : {pb::InfoTextBox, pb::MissTextBox})
 		{
 			if (!box || !box->CurrentMessage)

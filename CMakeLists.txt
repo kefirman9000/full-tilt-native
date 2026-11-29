@@ -47,6 +47,7 @@ set(SOURCE_FILES
         SpaceCadetPinball/control.cpp
         SpaceCadetPinball/control.h
         SpaceCadetPinball/ft2_control.cpp
+        SpaceCadetPinball/ft2_boxes.cpp
         SpaceCadetPinball/side_panel.cpp
         SpaceCadetPinball/rumble.cpp
         SpaceCadetPinball/table_art.cpp

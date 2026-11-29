@@ -77,6 +77,13 @@ score_msg_font_type* score::load_font(LPCSTR lpName)
 	int groupIndex = pb::record_table->record_labeled(lpName);
 	if (groupIndex < 0)
 		return nullptr;
+	return load_font_group(groupIndex);
+}
+
+score_msg_font_type* score::load_font_group(int groupIndex)
+{
+	if (!pb::record_table || groupIndex < 0)
+		return nullptr;
 
 	auto msg_fontp = new score_msg_font_type();
 
