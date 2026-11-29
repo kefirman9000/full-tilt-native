@@ -2,7 +2,7 @@
 //
 // Conventions as ft2_hero.cpp: each function carries its original address, data globals keep their address in
 // their name (g_448a70), messages are written in Full Tilt 2 numbers through Msg() (ft2/ft1_engine.md).
-// Translated so far: 0x42c418 - 0x431570 (the rest follows in address order: next 0x431608).
+// All 127 functions translated; on with FT2_DEBUG=1 FT2_ALIEN_FULL=1 until played through.
 
 #include "pch.h"
 #include <algorithm>
@@ -29,6 +29,11 @@
 #include "TPinballTable.h"
 #include "TSink.h"
 #include "TSound.h"
+#include "translations.h"
+#include "TTextBox.h"
+#include "TBlocker.h"
+#include "TRamp.h"
+#include "TFlagSpinner.h"
 
 namespace
 {
@@ -272,7 +277,8 @@ namespace
 
 	// ---- missions (0x42cd20 - 0x42d334) ----
 	int g_44353c = 0;                 // the mission
-	int g_448aac[6] = {};             // missions done (count, then...)
+	// the ball's bonus counts (0x448aac - 0x448ac0, cleared together by 0x42ccf8)
+	int g_448aac = 0, g_448ab0 = 0, g_448ab4 = 0, g_448ab8 = 0, g_448abc = 0, g_448ac0 = 0;
 	int g_448ac4[5] = {};             // each mission done
 	int g_448ad8 = 0, g_448adc = 0;   // its time limit and the countdown
 	int Music[7] = {1, 2, 3, 4, 5, 6, 7}; // 0x448a84 - 0x448a9c: tabf1..7
@@ -355,8 +361,7 @@ namespace
 
 	void MissionsClear() // 0x42ccf8
 	{
-		for (auto& v : g_448aac)
-			v = 0;
+		g_448aac = g_448ab0 = g_448ab4 = g_448ab8 = g_448abc = g_448ac0 = 0;
 	}
 
 	// 0x42cd20: the next mission, at random among those not done; Re-assemble Abductee once the other four are
@@ -426,7 +431,7 @@ namespace
 			{
 				g_448ac4[g_44353c] = 1;
 				Msg(*g_443554[g_44353c], 27, 0.0f);
-				g_448aac[0]++;
+				g_448aac++;
 			}
 			else
 				Msg(*g_443554[g_44353c], 28, 0.0f);
@@ -713,7 +718,6 @@ namespace
 	                                   &a_sarc07, &a_sarc08};
 	const float g_4435d8[10][3] = {{34, 62, 28}, {6, 61, 28}, {-19, 63, 29}, {-38, 65, 29}, {-51, 68, 31},
 	                               {-61, 72, 32}, {-68, 80, 33}, {-71, 93, 33}, {-68, 107, 32}, {-65, 119, 31}};
-	int g_448abc = 0;
 
 	TBall* HeldBall() // s_kout01 +0x81
 	{
@@ -928,7 +932,6 @@ namespace
 	int g_443aa4[5] = {3132, 3149, 3166, 3183, 3200};     // each crowd's names
 	component_tag<TSound>* g_443ab8[10] = {&wave51, &wave52, &wave53, &wave54, &wave55, &wave56, &wave57,
 	                                       &wave58, &wave59, &wave60};
-	int g_448ab4 = 0;
 
 	void AbductRound() // 0x42df88: all up, their lights flashing, the next crowd
 	{
@@ -2111,7 +2114,6 @@ namespace
 
 	// ---- the bonus hold lights v_lite69..67 (0x430b74 - 0x430d50) ----
 	int g_448bcc = 0;
-	int g_448ac0 = 0; // the bonus held
 
 	int HoldLit() // 0x430b74
 	{
@@ -2186,7 +2188,6 @@ namespace
 	}
 
 	// ---- the spacecraft lock on s_ramp15 (0x430de4 - 0x43120c) ----
-	int g_448ab0 = 0;
 	int g_448bd4 = 0; // the lock lights' timer
 	component_tag<TSound>* g_443d1c[5] = {&wave33, &wave34, &wave35, &wave36, &wave37};
 
@@ -2382,4 +2383,712 @@ namespace
 		if (++g_448bdc > 8)
 			g_448bdc = 0;
 	}
+
+	// 0x431608 - s_ramp13: FT2 86 the loop diverter back; 88 it opens: the Re-assemble release, the Joy Ride's stop,
+	// else the extra ball lights
+	void Rule_431608(MessageCode code, TPinballComponent* caller)
+	{
+		auto c = static_cast<int>(code);
+		if (c == 88)
+		{
+			Msg(loop_diverter, 60, 1.0f);
+			if (g_448a70 && g_44353c == 4)
+			{
+				if (g_448b84)
+					ReassembleHit(c, caller);
+				return;
+			}
+			if (g_448a70 && g_44353c == 3)
+				CelebrityNext();
+			else
+				ExtraHit(caller);
+		}
+		else if (c == 86)
+			Msg(loop_diverter, 60, 0.0f);
+		else if (c == 1017)
+		{
+			g_448bdc = 0;
+			KillTimer(g_448bd8);
+			KillTimer(g_448b8c);
+			GroupMsg(loop_lights, 40, 0.0f);
+			Msg(v_lite77, 28, 0.0f);
+			Msg(v_lite78, 28, 0.0f);
+			Msg(v_lite79, 28, 0.0f);
+		}
+	}
+
+	void Rule_431730(MessageCode code, TPinballComponent*) // s_ramp05: the tilt closes the lock
+	{
+		if (static_cast<int>(code) == 1011)
+			Fn430328();
+	}
+
+	void Rule_431754(MessageCode code, TPinballComponent* caller) // a_gang: at frame 4 (FT2 63) s_ramp05 opens
+	{
+		if (static_cast<int>(code) != 63)
+			return;
+		auto blocker = dynamic_cast<TBlocker*>(caller);
+		if (blocker && blocker->Frame == 4) // +0x71
+			Activate(s_ramp05, true);
+	}
+
+	TBall* BallAt(float x, float y) // the engine's 0x405884: the ball nearest the point
+	{
+		TBall* ball = nullptr;
+		float best = 1e9f;
+		for (auto b : Table()->BallList)
+		{
+			if (!b->ActiveFlag)
+				continue;
+			auto d = (b->Position.X - x) * (b->Position.X - x) + (b->Position.Y - y) * (b->Position.Y - y);
+			if (d < best)
+			{
+				best = d;
+				ball = b;
+			}
+		}
+		return ball;
+	}
+
+	// 0x431780 - beamout01..04: their animation done (FT2 63), the ball at attribute 601 is set down; 4 s ball save
+	void Rule_431780(MessageCode code, TPinballComponent* caller)
+	{
+		if (static_cast<int>(code) != 63 || !caller)
+			return;
+		auto point = loader::query_float_attribute(caller->GroupIndex, 0, 601);
+		if (!point)
+			return;
+		if (auto ball = BallAt(point[0], point[1]))
+			ball->Position.Z = ball->Radius; // +0x15c
+		if (BallSaveLeft() < 4.0f)
+			BallSave(4.0f);
+	}
+
+	// ---- the sockets: lock four balls for a multiball (0x431808 - 0x431ad8) ----
+	int g_448be0 = 0, g_448be4 = 0, g_448be8 = 0;
+	component_tag_base* g_443d44[4] = {&beamout01, &beamout02, &beamout03, &beamout04};
+
+	void SocketsRelease(int, void*) // 0x431808: every 5 s a socket beams its ball out
+	{
+		Play(wave21);
+		auto& socket = *g_443568[g_448be0];
+		auto& beam = *g_443d44[g_448be0];
+		Field(socket) = 0;
+		AnimMsg(socket, 119, -1.0f);
+		AnimMsg(socket, 116, 6.0f);
+		AnimMsg(beam, 119, -1.0f);
+		AnimMsg(beam, 116, 6.0f);
+		g_448be4 = ++g_448be0 < 4 ? timer::set(5.0f, nullptr, SocketsRelease) : 0;
+	}
+
+	// 0x4318cc: a ball into the next socket whose gear is down (100,000); the fourth starts the multiball. False
+	// when the multiball started (the ball goes on).
+	bool SocketCatch(TPinballComponent* comp)
+	{
+		ScoreHit(comp, 100000);
+		if (g_448ae0 == 4)
+		{
+			for (auto spot : g_443578)
+				Field(*spot) = 0;
+			for (auto light : g_443588)
+				Msg(*light, 28, 0.0f);
+			Msg(v_lite83, 28, 0.0f);
+			Msg(ship_exit_sink, 67, -1.0f);
+			g_448be0 = 0;
+			g_448be4 = timer::set(0.0f, nullptr, SocketsRelease);
+			Table()->MultiballCount += 4;
+			g_448ae0 = 0;
+			return false;
+		}
+		int lit = 0;
+		bool gear[4];
+		for (int i = 0; i < 4; i++)
+		{
+			gear[i] = LightLit(*g_443588[i]);
+			if (gear[i])
+				lit++;
+		}
+		component_tag_base* socket = nullptr;
+		for (int i = 0; i < 4 && !socket; i++)
+			if (gear[i] && !Field(*g_443568[i]))
+				socket = g_443568[i];
+		if (!socket)
+			return true;
+		AnimMsg(*socket, 119, 2.0f);
+		AnimMsg(*socket, 116, 2.0f);
+		Field(*socket) = 1;
+		g_448ae0++;
+		if (lit <= g_448ae0 && g_448ae0 < 4)
+			Msg(v_lite83, 28, 0.0f);
+		return true;
+	}
+
+	// 0x431ad8 - s_sink01: with the lock lit and one ball, the socket; else 50,000, every third the bumpers up,
+	// and the space elevator
+	void Rule_431ad8(MessageCode code, TPinballComponent* caller)
+	{
+		auto c = static_cast<int>(code);
+		if (c == 76)
+		{
+			if (LightLit(v_lite83) && Table()->MultiballCount == 1 && !g_448be4)
+			{
+				Play(wave19);
+				if (SocketCatch(caller))
+				{
+					Table()->MultiballCount--;
+					g_448b1c = 1;
+					Msg(plunger, 1019, 0.1f);
+				}
+				return;
+			}
+			Play(wave20);
+			ScoreHit(caller, 50000);
+			if (++g_448be8 == 3)
+			{
+				Play(wave22);
+				if (++g_448b5c > 4)
+					g_448b5c = 4;
+				g_448be8 = 0;
+			}
+			SpaceElevator();
+		}
+		else if (c == 1017)
+		{
+			timer::kill(SocketsRelease);
+			g_448be4 = 0;
+			g_448be8 = 0;
+		}
+	}
+
+	// ---- s_sink02: trade an artifact, or extend / cancel the mission (0x431bec - 0x432034) ----
+	int g_448bec = 0, g_448bf0 = 0, g_448bf4 = 0, g_448bf8 = 0, g_448bfc = 0, g_448c00 = 0, g_448c04 = 0;
+
+	void Trade(TPinballComponent* flipper);  // 0x431e3c
+	void Extend(TPinballComponent* flipper); // 0x431f84
+
+	void TradeTimeUp(int, void*) // 0x431bec: no answer is no
+	{
+		g_448bfc = 0;
+		Trade(flpr01.GetComponent());
+	}
+
+	void ExtendTimeUp(int, void*) // 0x431c08
+	{
+		g_448c00 = 0;
+		Extend(flpr01.GetComponent());
+	}
+
+	void Rule_431c24(MessageCode code, TPinballComponent* caller)
+	{
+		auto c = static_cast<int>(code);
+		if (c == 76)
+		{
+			if (g_448a70)
+			{
+				if (g_44353c == 4)
+				{
+					ReassembleHit(c, caller);
+					return;
+				}
+				BoxText(4, 3258, Forever); // Extend Mission (right flipper) or Cancel Mission (left flipper)
+				g_448bf4 = 1;
+				g_448c00 = timer::set(10.0f, nullptr, ExtendTimeUp);
+				return;
+			}
+			Play(wave23);
+			g_448bf0 = Rand() % 80;
+			char text[512];
+			snprintf(text, sizeof text, Text(3007).c_str(), Text(3008 + g_448bf0).c_str()); // Trade Alien Artifact for %s?
+			Box(4, text, Forever);
+			g_448bec = 1;
+			g_448bfc = timer::set(10.0f, nullptr, TradeTimeUp);
+			return;
+		}
+		if (c == 1011 || c == 1026)
+		{
+			if (g_448bf4 || g_448bec)
+				Msg(s_sink02, 67, -1.0f);
+		}
+		else if (c != 1017)
+			return;
+		g_448bf4 = 0;
+		g_448bec = 0;
+		g_448bf8 = 0;
+		KillTimer(g_448c00);
+		KillTimer(g_448bfc);
+	}
+
+	// 0x431e3c: the first 40 artifacts are worth trading (50,000 + 1,000 each), the rest are junk (10,000 + 1,000
+	// each): the right flipper trades (out of ship_exit_sink), the left keeps it; a bad choice is half
+	void Trade(TPinballComponent* flipper)
+	{
+		bool good = g_448bf0 < 40;
+		int points = good ? g_448bf0 * 1000 + 50000 : g_448bf0 * 1000 + 10000;
+		bool yes = false;
+		if (flipper == flpr02.GetComponent())
+		{
+			Play(wave25);
+			yes = true;
+		}
+		else if (flipper == flpr01.GetComponent())
+			Play(wave24);
+		ScoreHit(s_sink02.GetComponent(), good == yes ? points : points / 2);
+		if (yes)
+		{
+			g_448bf8++;
+			g_448ab8++;
+			Msg(ship_exit_sink, 67, -1.0f);
+		}
+		else
+			Msg(s_sink02, 67, -1.0f);
+		Box(4, "", 0.0f);
+		g_448bec = 0;
+		KillTimer(g_448bfc);
+	}
+
+	void Extend(TPinballComponent* flipper) // 0x431f84: right 15 s more, left the mission off
+	{
+		if (flipper == flpr02.GetComponent())
+		{
+			auto left = TimeLeft(g_448ad8) + 15.0f;
+			KillTimer(g_448ad8);
+			g_448ad8 = timer::set(left, nullptr, MissionTimeUp);
+		}
+		else if (flipper == flpr01.GetComponent())
+		{
+			MissionStop();
+			MissionChoose();
+		}
+		Box(4, "", Forever);
+		g_448bf4 = 0;
+		Msg(s_sink02, 67, -1.0f);
+		KillTimer(g_448c00);
+	}
+
+	void Rule_432030(MessageCode code, TPinballComponent* caller) // flpr01 / flpr02: FT2 1, pressed
+	{
+		if (static_cast<int>(code) != 1)
+			return;
+		KillTimer(g_448c04);
+		if (g_448bec)
+			Trade(caller);
+		else if (g_448bf4)
+			Extend(caller);
+		else if (g_448bb4)
+			StunShoot();
+	}
+
+	// ---- the end of a ball (0x43208c - 0x432658) ----
+	struct PlayerState // 0x448c08, 0x44 bytes a player
+	{
+		int Done[5];     // missions done
+		int Sarc;        // the carry stage
+		int Held;        // the held bonus
+		int Lock;        // the lock
+		int LockLit;     // v_lite83
+		int Sockets[4];
+		int Spots[4];
+	};
+	PlayerState Players[4] = {};
+	int g_448bd0 = 0; // the held bonus
+
+	void SavePlayer(int player) // 0x43257c
+	{
+		auto& p = Players[player];
+		for (int i = 0; i < 5; i++)
+			p.Done[i] = g_448ac4[i];
+		p.Sarc = g_448b54;
+		p.Held = g_448bd0;
+		p.Lock = g_448ae4;
+		p.LockLit = LightLit(v_lite83);
+		for (int i = 0; i < 4; i++)
+		{
+			p.Sockets[i] = Field(*g_443568[i]);
+			p.Spots[i] = Field(*g_443578[i]);
+		}
+	}
+
+	void RestorePlayer(int player) // 0x432658
+	{
+		auto& p = Players[player];
+		for (int i = 0; i < 5; i++)
+		{
+			g_448ac4[i] = p.Done[i];
+			Msg(*g_443554[i], p.Done[i] ? 27 : 28, 0.0f);
+		}
+		g_448b54 = p.Sarc;
+		for (int i = 0; i < 8; i++)
+			Msg(*g_443998[i], i < g_448b54 ? 27 : 28, 0.0f);
+		g_448bd0 = p.Held;
+		g_448ae4 = p.Lock;
+		Msg(v_lite83, p.LockLit ? 27 : 28, 0.0f);
+		g_448ae0 = 0;
+		for (int i = 0; i < 4; i++)
+		{
+			auto& socket = *g_443568[i];
+			if (p.Sockets[i])
+			{
+				AnimMsg(socket, 119, 2.0f);
+				AnimMsg(socket, 116, 2.0f);
+				Field(socket) = 1;
+				g_448ae0++;
+			}
+			else
+			{
+				AnimMsg(socket, 119, -1.0f);
+				AnimMsg(socket, 117, -1.0f);
+				Field(socket) = 0;
+			}
+			Field(*g_443578[i]) = p.Spots[i] == 1 ? 1 : 0;
+			Msg(*g_443588[i], p.Spots[i] == 1 ? 27 : 28, 0.0f);
+		}
+	}
+
+	void NewGameState() // 0x432350
+	{
+		for (auto& p : Players)
+			p = PlayerState{};
+		MissionsClear();
+		for (auto& d : g_448ac4)
+			d = 0;
+		g_448b54 = 0;
+		g_448bd0 = 0;
+		for (auto light : g_443554)
+			Msg(*light, 28, 0.0f);
+		for (auto light : g_443998)
+			Msg(*light, 28, 0.0f);
+		for (int i = 0; i < 4; i++)
+		{
+			AnimMsg(*g_443568[i], 119, -1.0f);
+			AnimMsg(*g_443568[i], 117, -1.0f);
+			Field(*g_443568[i]) = 0;
+			Field(*g_443578[i]) = 0;
+			Msg(*g_443588[i], 28, 0.0f);
+		}
+		Msg(v_lite83, 28, 0.0f);
+		Fn430328();
+		g_448ae4 = 0;
+		g_448ae0 = 0;
+	}
+
+	void ShowBallCount(int left) // the engine's 0x421efc (pbctrl): balls left, "Ball n" in box 1, game over
+	{
+		auto t = Table();
+		t->ChangeBallCount(left);
+		if (left < 1)
+			Box(1, "", Forever);
+		else
+		{
+			char text[64];
+			snprintf(text, sizeof text, Text(2042).c_str(), static_cast<long>(t->MaxBallCount + 1 - left));
+			Box(1, text, Forever);
+		}
+		if (t->CurrentPlayer + 1 == t->PlayerCount && t->BallCount == 0)
+		{
+			t->Message(MessageCode::GameOver, 0.0f);
+			if (pb::InfoTextBox)
+				pb::InfoTextBox->Display(pb::get_rc_string(Msg::STRING135), -1.0);
+			pb::chk_highscore();
+		}
+	}
+
+	void NextBall() // 0x43208c
+	{
+		auto t = Table();
+		ShowBallCount(t->BallCount - 1);
+		if (t->CurrentPlayer + 1 == t->PlayerCount && t->BallCount == 0)
+		{
+			PlayMusic(Music[6]);
+			return;
+		}
+		auto from = t->CurrentPlayer;
+		SavePlayer(from);
+		t->Message(MessageCode::SwitchToNextPlayer, 0.0f); // FT2 1023 (the parts' fields swap with it: 0x42c580)
+		RestorePlayer(t->CurrentPlayer);
+	}
+
+	// 0x432110: the bonus - 200,000 a mission, 100,000 for a landing, 20,000 an abductee, 10,000 an artifact,
+	// 100,000 an encasement, and the held bonus; shown over the drain
+	void Bonus(TPinballComponent* comp)
+	{
+		auto t = Table();
+		int missions = g_448aac * 200000, landed = g_448ab0 ? 100000 : 0, abductees = g_448ab4 * 20000,
+		    artifacts = g_448ab8 * 10000, encased = g_448abc * 100000;
+		int total = missions + landed + abductees + artifacts + encased;
+		AddScore(total + g_448bd0);
+		std::string text;
+		char line[256];
+		auto add = [&](int id, long value)
+		{
+			snprintf(line, sizeof line, Text(id).c_str(), value);
+			text += line;
+		};
+		add(3121, missions);
+		add(3122, landed);
+		add(3123, abductees);
+		add(3124, artifacts);
+		add(3125, encased);
+		add(3283, g_448bd0);
+		add(3291, total + g_448bd0);
+		if (t->PlayerCount > 1)
+		{
+			snprintf(line, sizeof line, Text(3292).c_str(), static_cast<long>(t->CurrentPlayer + 1),
+			         static_cast<long>(t->CurScore));
+			text += line;
+		}
+		if (!text.empty())
+			Emit(1, comp, text, 5.0f);
+		g_448bd0 = g_448ac0 ? total : 0;
+		MissionsClear();
+	}
+
+	// ---- the drain (0x43289c) ----
+	int g_443ddc = 1; // the next ball is the rules' own (no feed timer)
+
+	void Rule_43289c(MessageCode code, TPinballComponent* caller)
+	{
+		auto c = static_cast<int>(code);
+		auto t = Table();
+		if (c == 76)
+		{
+			if (t->TiltLockFlag && t->MultiballCount)
+				return;
+			if (t->MultiballCount || g_448be4)
+				return;
+			if (g_448aa4 || g_448aa8) // the ball save
+			{
+				g_443ddc = 1;
+				g_448b1c = 1;
+				Msg(plunger, 1019, 0.0f);
+				return;
+			}
+			if (t->ExtraBalls)
+			{
+				t->ExtraBalls = 0;
+				Msg(v_lite65, 28, 0.0f);
+				g_448bb0 = 1;
+				BoxText(8, 3290, Forever); // Extra Ball
+				MissionDone();
+				MissionChoose();
+				Bonus(caller);
+				g_443ddc = 1;
+				Msg(plunger, 1016, 0.0f);
+				Rule_4309a4(static_cast<MessageCode>(1017), caller);
+				return;
+			}
+			g_448bb0 = 0;
+			Box(8, "", Forever);
+			MissionDone();
+			Bonus(caller);
+			NextBall();
+			t->Message(MessageCode::ClearTiltLock, 0.0f); // FT2 1012
+		}
+		else if (c == 72) // the drain's timer: the next ball
+		{
+			if (!g_443ddc)
+			{
+				if (t->BallCount)
+					Msg(plunger, 1017, 0.96f);
+			}
+			else
+				g_443ddc = 0;
+		}
+		else if (c == 1017)
+		{
+			g_443ddc = 0;
+			KillTimer(g_448c04);
+		}
+	}
+
+	// ---- the rule table (0x442dd8) ----
+	using RuleFn = void (*)(MessageCode, TPinballComponent*);
+
+	struct RuleEntry
+	{
+		component_tag_base* Tag;
+		RuleFn Fn;
+	};
+
+	RuleEntry Rules[] = {
+		{&drain, Rule_43289c}, {&plunger, Rule_4300ac}, {&s_onew01, Rule_42d7e0}, {&s_onew02, Rule_42d834},
+		{&s_kout01, Rule_42dcac}, {&ship_exit_sink, Rule_430dc4}, {&ship_exit_sink_backup, Rule_430dc4},
+		{&a_bmpr01, Rule_42dd74}, {&a_bmpr02, Rule_42dd74}, {&a_bmpr03, Rule_42dd74}, {&a_bmpr04, Rule_42dd74},
+		{&a_rebo02, Rule_42ded4}, {&a_rebo01, Rule_42ded4}, {&a_drop07, Rule_42eabc}, {&a_drop06, Rule_42eabc},
+		{&a_drop05, Rule_42eabc}, {&a_drop01, Rule_42ed5c}, {&a_drop02, Rule_42ed5c}, {&a_drop09, Rule_42f19c},
+		{&a_drop10, Rule_42f19c}, {&a_drop11, Rule_42f19c}, {&a_drop12, Rule_42f19c}, {&a_drop13, Rule_42f19c},
+		{&a_drop14, Rule_42f19c}, {&a_roll01, Rule_42f848}, {&a_roll05, Rule_42f848}, {&a_roll02, Rule_42f848},
+		{&a_roll03, Rule_42f848}, {&a_roll04, Rule_42f848}, {&a_spot04, Rule_42fb24}, {&a_spot03, Rule_42fb24},
+		{&a_spot02, Rule_42fb24}, {&a_spot01, Rule_42fb24}, {&a_spot05, Rule_42fc60}, {&a_spot06, Rule_42fc60},
+		{&a_spnr01, Rule_42fd70}, {&s_sink01, Rule_431ad8}, {&s_sink02, Rule_431c24}, {&corn_sink_1, Rule_4309a4},
+		{&corn_sink_2, Rule_4309a4}, {&corn_sink_3, Rule_4309a4}, {&s_ramp01, Rule_430d50}, {&a_gang, Rule_431754},
+		{&flpr01, Rule_432030}, {&flpr02, Rule_432030}, {&s_ramp15, Rule_43120c},
+		{&power_reserve_intake, Rule_42ef54}, {&power_reserve_outlet, Rule_42ef54}, {&s_mag01, Rule_42fea0},
+		{&a_bigfoot01, Rule_42f74c}, {&a_bigfoot02, Rule_42f74c}, {&a_bigfoot03, Rule_42f74c},
+		{&a_bigfoot04, Rule_42f74c}, {&a_bigfoot05, Rule_42f74c}, {&a_bigfoot06, Rule_42f74c},
+		{&s_ramp05, Rule_431730}, {&beamout01, Rule_431780}, {&beamout02, Rule_431780}, {&beamout03, Rule_431780},
+		{&beamout04, Rule_431780}, {&s_ramp13, Rule_431608}, {&a_gate01, Rule_42d784}, {&a_cow, Rule_43007c},
+	};
+	static_assert(sizeof Rules / sizeof Rules[0] == 63, "the original table has 63 entries");
+
+	std::unordered_map<TPinballComponent*, RuleFn> RuleOf;
+
+	// 0x42c6ac: a part's message to its rule; a hit while the next mission waits picks it first (0x42c5d4)
+	void RuleCall(int code, TPinballComponent* comp)
+	{
+		if (!comp)
+			return;
+		if (g_448a6c)
+			ChooseOnHit(code, comp);
+		auto rule = RuleOf.find(comp);
+		if (rule != RuleOf.end())
+			rule->second(static_cast<MessageCode>(code), comp);
+	}
+
+	// 0x42c8ac: the table's messages
+	void TableRules(int code)
+	{
+		auto t = Table();
+		switch (code)
+		{
+		case 1011: // tilt
+			GroupMsg(all_lights, 28, 0.0f);
+			BoxText(4, 3128, Forever); // TILT!
+			BallSave(0.0f);
+			Rule_431c24(static_cast<MessageCode>(1011), nullptr);
+			Rule_431730(static_cast<MessageCode>(1011), nullptr);
+			break;
+		case 1014: // a new game: every player's jackpot 1,000,000
+			for (int i = 0; i < t->PlayerCount; i++)
+				t->PlayerScores[i].JackpotScore = 1000000;
+			t->JackpotScore = 1000000;
+			AddJackpot(nullptr, 0);
+			MissionStop();
+			Box(5, "", Forever);
+			Box(4, "", Forever);
+			NewGameState(); // 0x42c53c
+			break;
+		case 1017: // a new ball: every rule hears it once
+		{
+			Box(5, "", Forever);
+			Box(4, "", Forever);
+			RuleFn last = nullptr;
+			for (auto& entry : Rules)
+			{
+				if (entry.Tag == &plunger || entry.Fn == last)
+					continue;
+				last = entry.Fn;
+				entry.Fn(static_cast<MessageCode>(1017), entry.Tag->GetComponent());
+			}
+			break;
+		}
+		default:
+			break;
+		}
+	}
+
+	// This engine's messages to the rules in Full Tilt 2 numbers (as ft2_hero.cpp)
+	int ToFt2(MessageCode code, TPinballComponent* caller)
+	{
+		switch (code)
+		{
+		case MessageCode::ControlCollision:
+			return dynamic_cast<TFlagSpinner*>(caller) ? 75 : 76;
+		case MessageCode::ControlBallCaptured: return 69;
+		case MessageCode::ControlBallReleased: return 70;
+		case MessageCode::ControlTimerExpired: return 72;
+		case MessageCode::ControlNotifyTimerExpired: return 73;
+		case MessageCode::Ft1BlockerArrived: return 63;
+		case MessageCode::Ft1RampEnter: return 86;
+		case MessageCode::Ft1RampExit2: return 87;
+		case MessageCode::Ft1RampExit3: return 88;
+		case MessageCode::PlungerFeedBall: return 1016;
+		case MessageCode::PlungerStartFeedTimer: return 1017;
+		case MessageCode::PlungerLaunchBall: return 1018;
+		case MessageCode::PlungerRelaunchBall: return 1019;
+		case MessageCode::PlayerChanged: return 1024;
+		case MessageCode::SwitchToNextPlayer: return 1023;
+		case MessageCode::Reset: return 1026;
+		default:
+			return static_cast<int>(code);
+		}
+	}
+
+	void AnimationArrived(TFT2Animation* animation)
+	{
+		RuleCall(63, animation);
+	}
+}
+
+bool ft2_alien_rules::Wanted()
+{
+	return pb::DevDebug && getenv("FT2_ALIEN_FULL");
+}
+
+bool ft2_alien_rules::Link(TPinballTable* table)
+{
+	Clear();
+	int missing = 0;
+	std::string names;
+	for (auto tag : TagRegistry())
+	{
+		tag->SetComponent(nullptr);
+		for (auto component : table->ComponentList)
+			if (component->GroupName && tag->Name && !strcmp(component->GroupName, tag->Name))
+			{
+				tag->SetComponent(component);
+				break;
+			}
+		if (!tag->GetComponent())
+		{
+			missing++;
+			names += std::string(" ") + (tag->Name ? tag->Name : "?");
+		}
+	}
+	if (missing)
+		ftlog::Line("Alien Daze rules: " + std::to_string(missing) + " parts not on the table:" + names);
+	for (auto& entry : Rules)
+		if (auto comp = entry.Tag->GetComponent())
+			RuleOf[comp] = entry.Fn;
+	TagFields.clear();
+	TRamp::Ft1Events = true;
+	TFT2Animation::Ft2Arrived = AnimationArrived;
+	Active = true;
+	return true;
+}
+
+void ft2_alien_rules::Clear()
+{
+	if (!Active)
+		return;
+	Active = false;
+	RuleOf.clear();
+	TRamp::Ft1Events = false;
+	TFT2Animation::Ft2Arrived = nullptr;
+}
+
+bool ft2_alien_rules::Handle(MessageCode code, TPinballComponent* cmp)
+{
+	if (!Active)
+		return false;
+	RuleCall(ToFt2(code, cmp), cmp);
+	return true;
+}
+
+bool ft2_alien_rules::TableHandler(MessageCode code)
+{
+	if (!Active)
+		return false;
+	if (code == MessageCode::NewGame)
+		TableRules(1014);
+	else if (code == MessageCode::SetTiltLock)
+		TableRules(1011);
+	else if (code == MessageCode::Reset)
+		g_448a80 = 1;
+	return true;
+}
+
+void ft2_alien_rules::Event(int event)
+{
+	if (Active && !pb::IsDemo())
+		Notice(event);
 }

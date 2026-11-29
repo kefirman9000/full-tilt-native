@@ -77,7 +77,9 @@
       ball, artifact trading, jackpot, end-of-ball bonus. Texts come from the user's Alien.exe at run time.
 - [x] Alien: cornfield skill shot (with its multiball) and the shoot again light
 - [x] Alien and Mad: music per mission / experiment (tabe2-6, tabd2-6)
-- [ ] Alien: the levitation path animation, a_gate01 behind the ray gun, mission
+- [x] Alien Daze: alien\src\control.cpp 0x42c418-0x432a6c, 127 functions, rule table 63 entries at 0x442dd8
+      (ft2_alien_rules.cpp; FT2_DEBUG=1 FT2_ALIEN_FULL=1 until played through; light group codes 32/33/40/41 still
+      read from use, the FT2 light group class is not decoded yet)
       music, loop diverter
 - [x] Mad Scientist rules (ft2/mad_rules.md, SpaceCadetPinball/ft2_mad.cpp)
 
