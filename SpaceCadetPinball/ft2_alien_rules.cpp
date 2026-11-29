@@ -21,6 +21,8 @@
 #include "table_art.h"
 #include "timer.h"
 #include "TBall.h"
+#include "TCollisionComponent.h"
+#include "TKickout.h"
 #include "TLight.h"
 #include "TPinballComponent.h"
 #include "TPinballTable.h"
@@ -65,6 +67,11 @@ namespace
 		case 67: return MessageCode::TSinkResetTimer;
 		case 77: return MessageCode::Ft1Activate;
 		case 78: return MessageCode::Ft1Deactivate;
+		case 59: return MessageCode::Ft1BlockerSetPosition; // FT1 57
+		case 60: return MessageCode::Ft1BlockerMoveTo;      // FT1 58
+		case 61: return MessageCode::Ft1BlockerShowLast;    // FT1 59
+		case 62: return MessageCode::Ft1BlockerHide;        // FT1 60
+		case 71: return MessageCode::Ft1BlockerTimer;       // FT1 69
 		case 1016: return MessageCode::PlungerFeedBall;
 		case 1017: return MessageCode::PlungerStartFeedTimer;
 		case 1018: return MessageCode::PlungerLaunchBall;
@@ -88,6 +95,12 @@ namespace
 	int Msg(component_tag_base& tag, int code, float value)
 	{
 		return Msg(tag.GetComponent(), code, value);
+	}
+
+	void Activate(component_tag_base& tag, bool on) // a part's +4
+	{
+		if (auto comp = tag.GetComponent())
+			comp->ActiveFlag = on;
 	}
 
 	void Play(component_tag<TSound>& sound)
@@ -147,6 +160,37 @@ namespace
 	{
 		auto light = dynamic_cast<TLight*>(tag.GetComponent());
 		return light && light->FlasherOnFlag;
+	}
+
+	// A tag's own int (+0x8): Alien keeps a part's state there
+	std::unordered_map<component_tag_base*, int> TagFields;
+
+	int& Field(component_tag_base& tag)
+	{
+		return TagFields[&tag];
+	}
+
+	void AnimMsg(component_tag_base& tag, int code, float value) // type 1044 (hero.exe 0x40b5b4 decoded)
+	{
+		if (auto animation = dynamic_cast<TFT2Animation*>(tag.GetComponent()))
+			animation->Ft2Message(code, value);
+	}
+
+	// A light group's FT2 message. TODO(engine): decode Full Tilt 2's light group class; until then 32 / 33 chase
+	// forward / backward (value = step), 40 stop, 41 start, as read from the rules' use of them.
+	void GroupMsg(component_tag_base& tag, int code, float value)
+	{
+		auto comp = tag.GetComponent();
+		if (!comp)
+			return;
+		switch (code)
+		{
+		case 32: comp->Message(MessageCode::TLightGroupOffsetAnimationForward, value); break;
+		case 33: comp->Message(MessageCode::TLightGroupOffsetAnimationBackward, value); break;
+		case 40: comp->Message(MessageCode::TLightGroupReset, value); break;
+		case 41: break; // start: the next chase message starts it
+		default: comp->Message(Ft2Code(code), value); break;
+		}
 	}
 
 	void PlayMusic(int track) // 0x4033a4
@@ -496,5 +540,302 @@ namespace
 		}
 		else if (event == 0x60)
 			Box(4, Text(3262), 5.0f); // TILT!!!
+	}
+
+	// ---- Take a Joy Ride (0x42d380 - 0x42d6a8): the sockets and the a_spot01-04 lights are kept and given back ----
+	int g_448ae0 = 0;                   // sockets lit
+	int g_448ae4 = 0, g_448ae8 = 0;     // (and saved)
+	int g_448aec = 0;                   // v_lite83 saved
+	int g_448af0[4] = {}, g_448b00[4] = {};
+	int g_448b10 = 0, g_448b14 = 0;
+	component_tag_base* g_443568[4] = {&socket01, &socket02, &socket03, &socket04};
+	component_tag_base* g_443578[4] = {&a_spot04, &a_spot03, &a_spot02, &a_spot01};
+	component_tag_base* g_443588[4] = {&v_lite74, &v_lite73, &v_lite75, &v_lite76};
+
+	void Fn4302f0(); // 0x4302f0
+	void Fn430328(); // 0x430328
+
+	void JoyRideSave() // 0x42d380
+	{
+		g_448ae8 = g_448ae4;
+		g_448aec = LightLit(v_lite83);
+		for (int i = 0; i < 4; i++)
+		{
+			g_448af0[i] = Field(*g_443568[i]);
+			g_448b00[i] = Field(*g_443578[i]);
+		}
+	}
+
+	void JoyRideRestore() // 0x42d3f8
+	{
+		g_448ae4 = g_448ae8;
+		if (g_448ae4)
+			Fn4302f0();
+		else
+			Fn430328();
+		Msg(v_lite83, g_448aec ? 27 : 28, 0.0f);
+		g_448ae0 = 0;
+		for (int i = 0; i < 4; i++)
+		{
+			if (g_448af0[i])
+			{
+				AnimMsg(*g_443568[i], 119, 2.0f);
+				AnimMsg(*g_443568[i], 116, 2.0f);
+				Field(*g_443568[i]) = 1;
+				g_448ae0++;
+			}
+			else
+			{
+				AnimMsg(*g_443568[i], 119, -1.0f);
+				AnimMsg(*g_443568[i], 117, -1.0f);
+				Field(*g_443568[i]) = 0;
+			}
+			if (g_448b00[i] == 1)
+			{
+				Field(*g_443578[i]) = 1;
+				Msg(*g_443588[i], 27, 0.0f);
+			}
+			else
+			{
+				Field(*g_443578[i]) = 0;
+				Msg(*g_443588[i], 28, 0.0f);
+			}
+		}
+	}
+
+	void JoyRideStart() // 0x42d560
+	{
+		g_448b14 = 0;
+		g_448b10 = 0;
+		Play(wave64);
+		JoyRideSave();
+		Fn430328();
+		for (auto socket : g_443568)
+		{
+			AnimMsg(*socket, 119, -1.0f);
+			AnimMsg(*socket, 117, -1.0f);
+			Field(*socket) = 0;
+		}
+		Msg(flames, 27, 0.0f);
+		GroupMsg(port_ship_lights, 41, 0.0f);
+		GroupMsg(starboard_ship_lights, 41, 0.0f);
+		GroupMsg(port_ship_lights, 32, 0.05f);
+		GroupMsg(starboard_ship_lights, 32, 0.05f);
+		Msg(v_lite66, 4, 0.0f);
+		Msg(v_lite94, 4, 0.0f);
+		Msg(v_lite95, 4, 0.0f);
+		Msg(v_lite96, 4, 0.0f);
+		Msg(v_lite79, 1, 0.0f);
+		GroupMsg(loop_lights, 33, 0.5f);
+	}
+
+	void JoyRideEnd() // 0x42d6a8
+	{
+		Msg(flames, 28, 0.0f);
+		GroupMsg(port_ship_lights, 40, 0.0f);
+		GroupMsg(starboard_ship_lights, 40, 0.0f);
+		GroupMsg(port_ship_lights, 28, 0.0f);
+		GroupMsg(starboard_ship_lights, 28, 0.0f);
+		JoyRideRestore();
+		Msg(v_lite66, 28, 0.0f);
+		Msg(v_lite94, 28, 0.0f);
+		Msg(v_lite95, 28, 0.0f);
+		Msg(v_lite96, 28, 0.0f);
+		GroupMsg(loop_lights, 40, 0.0f);
+		GroupMsg(loop_lights, 28, 0.5f);
+	}
+
+	// ---- the launch: aim_wall and the posts (0x42d784 - 0x42d868) ----
+	int g_448b1c = 0; // the ball was put back by the rules (no ball save)
+
+	// 0x42d784 - a_gate01: FT2 63 when it has swung shut: aim_wall off, the posts up, the ball save 15 s the first
+	// time each ball
+	void Rule_42d784(MessageCode code, TPinballComponent*)
+	{
+		auto c = static_cast<int>(code);
+		if (c == 63)
+		{
+			Activate(aim_wall, false);
+			Activate(c_post10, true);
+			Activate(c_post14, true);
+			if (!g_448b1c)
+				BallSave(15.0f);
+			g_448b1c = 0;
+		}
+		else if (c == 1017)
+			g_448b1c = 0;
+	}
+
+	void Rule_42d7e0(MessageCode code, TPinballComponent*) // s_onew01: the ball is out of the shooter lane
+	{
+		if (static_cast<int>(code) != 76)
+			return;
+		Activate(aim_wall, true);
+		Msg(a_gate01, 59, 2.0f);
+		Msg(a_gate01, 60, 0.0f);
+		Msg(plunger, 1026, 0.0f);
+	}
+
+	void Rule_42d834(MessageCode code, TPinballComponent*) // s_onew02
+	{
+		if (static_cast<int>(code) != 76)
+			return;
+		Msg(a_gate02, 59, 2.0f);
+		Msg(a_gate02, 60, 0.0f);
+	}
+
+	void Rule_42d868(MessageCode code, TPinballComponent* caller) // a kickout that just lets the ball go
+	{
+		if (static_cast<int>(code) == 76)
+			Msg(caller, 66, -1.0f);
+	}
+
+	// ---- s_kout01: the ball is carried along the ship's path (0x42d888 - 0x42dcac) ----
+	int g_448b24 = 0;     // carrying
+	int g_448b28 = 0;     // the step on this leg
+	float g_448b2c[3] = {}, g_448b38[3] = {}, g_448b44[3] = {}; // from, to, the step
+	int g_448b50 = 0;     // the leg (0-9)
+	int g_448b54 = 0;     // the stage (0-7): which a_sarc light, how slow
+	int g_448b58 = 0;     // the timer
+	int g_4435b8[8] = {5, 6, 7, 8, 9, 10, 11, 12};
+	component_tag_base* g_443998[8] = {&a_sarc01, &a_sarc02, &a_sarc03, &a_sarc04, &a_sarc05, &a_sarc06,
+	                                   &a_sarc07, &a_sarc08};
+	const float g_4435d8[10][3] = {{34, 62, 28}, {6, 61, 28}, {-19, 63, 29}, {-38, 65, 29}, {-51, 68, 31},
+	                               {-61, 72, 32}, {-68, 80, 33}, {-71, 93, 33}, {-68, 107, 32}, {-65, 119, 31}};
+	int g_448abc = 0;
+
+	TBall* HeldBall() // s_kout01 +0x81
+	{
+		auto kickout = dynamic_cast<TKickout*>(s_kout01.GetComponent());
+		return kickout ? kickout->Ball : nullptr;
+	}
+
+	void CarryNext();
+
+	void CarryStep(int, void*) // 0x42d888
+	{
+		auto ball = HeldBall();
+		if (!ball)
+			return;
+		if (g_448b28 == 0)
+		{
+			g_448b2c[0] = ball->Position.X;
+			g_448b2c[1] = ball->Position.Y;
+			g_448b2c[2] = ball->Position.Z;
+			for (int i = 0; i < 3; i++)
+				g_448b44[i] = (g_448b38[i] - g_448b2c[i]) / static_cast<float>(g_4435b8[g_448b54]);
+			g_448b58 = timer::set(0.03f, nullptr, CarryStep);
+		}
+		else if (g_4435b8[g_448b54] == g_448b28)
+		{
+			ball->Position.X = g_448b38[0];
+			ball->Position.Y = g_448b38[1];
+			ball->Position.Z = g_448b38[2];
+			g_448b50++;
+			g_448b58 = 0;
+			CarryNext();
+			return;
+		}
+		else
+		{
+			ball->Position.X = g_448b28 * g_448b44[0] + g_448b2c[0];
+			ball->Position.Y = g_448b28 * g_448b44[1] + g_448b2c[1];
+			ball->Position.Z = g_448b28 * g_448b44[2] + g_448b2c[2];
+			g_448b58 = timer::set(0.03f, nullptr, CarryStep);
+		}
+		g_448b28++;
+	}
+
+	void SarcLightsOff(int, void*) // 0x42da10
+	{
+		g_448b58 = 0;
+		for (auto light : g_443998)
+			Msg(*light, 28, 0.0f);
+	}
+
+	// 0x42da44: the next leg of the path; at its end the ball is gone, the plunger serves another, the stage's
+	// a_sarc light lights: 100,000 more each stage, the eighth 1,000,000 and the jackpot
+	void CarryNext()
+	{
+		auto kickout = dynamic_cast<TKickout*>(s_kout01.GetComponent());
+		auto ball = HeldBall();
+		if (!kickout || !ball)
+			return;
+		if (g_448b50 != 10)
+		{
+			g_448b28 = 0;
+			for (int i = 0; i < 3; i++)
+				g_448b38[i] = g_4435d8[g_448b50][i];
+			CarryStep(0, nullptr);
+			return;
+		}
+		Play(wave04);
+		Msg(*g_443998[g_448b54], 27, 0.0f);
+		kickout->Ball = nullptr;
+		auto t = Table();
+		if (t->TiltLockFlag)
+		{
+			// the ball goes down the drain (its Collision at 0, 0, 0)
+			if (auto drainPart = dynamic_cast<TCollisionComponent*>(drain.GetComponent()))
+			{
+				vector2 at{0.0f, 0.0f}, dir{0.0f, 0.0f};
+				drainPart->Collision(ball, &at, &dir, 0.0f, nullptr);
+			}
+		}
+		else
+		{
+			ball->Disable(); // 0x405864
+			g_448b1c = 1;
+			Msg(plunger, 1019, 0.0f);
+			if (--t->MultiballCount < 0)
+				t->MultiballCount = 0;
+			if (g_448b54 < 7)
+			{
+				ScoreHit(g_443998[g_448b54]->GetComponent(), g_448b54 * 100000 + 100000);
+				g_448b54++;
+				g_448abc++;
+			}
+			else
+			{
+				ScoreHit(a_sarc08.GetComponent(), 1000000);
+				AddJackpot(a_sarc08.GetComponent(), 1000000);
+				g_448b58 = timer::set(0.5f, nullptr, SarcLightsOff);
+				g_448b54 = 0;
+			}
+		}
+		g_448b24 = 0;
+	}
+
+	void CarryStart(int, void*) // 0x42dc64: s_kout01 off, a_cover on, v_lite80 off, away
+	{
+		if (auto kickout = s_kout01.GetComponent())
+			kickout->MessageField = 0; // +0x69
+		Msg(s_kout01, 78, 0.0f);
+		Msg(a_cover, 27, 0.0f);
+		Msg(v_lite80, 28, 0.0f);
+		CarryNext();
+	}
+
+	void Rule_42dcac(MessageCode code, TPinballComponent*) // s_kout01
+	{
+		auto c = static_cast<int>(code);
+		if (c == 76)
+		{
+			Play(wave02);
+			Play(wave03);
+			g_448b50 = 0;
+			g_448b24 = 1;
+			g_448b58 = timer::set(1.0f, nullptr, CarryStart);
+		}
+		else if (c == 1017)
+		{
+			if (g_448b24)
+			{
+				if (auto ball = HeldBall())
+					ball->Disable();
+				g_448b24 = 0;
+			}
+			KillTimer(g_448b58);
+		}
 	}
 }
