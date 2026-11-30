@@ -3205,7 +3205,7 @@ namespace
 
 bool ft2_mad_rules::Wanted()
 {
-	return pb::DevDebug && getenv("FT2_MAD_FULL");
+	return !getenv("FT2_MAD_OLD"); // FT2_MAD_OLD=1: the earlier re-created rules (ft2_control.cpp) instead
 }
 
 bool ft2_mad_rules::WantedHere()

@@ -10,7 +10,7 @@ enum class MessageCode;
 // ft2/ft1_engine.md. Engine services the rules use: ft2_boxes (scoreman boxes), ft2_floaters (EmitText),
 // the table's AddScore (pbctrl.cpp 0x42a100).
 //
-// Work in progress: used only with FT2_DEBUG=1 FT2_HERO_FULL=1 until every function is translated.
+// These rules run Captain Hero; FT2_HERO_OLD=1 brings back the earlier re-created rules (ft2_control.cpp).
 namespace ft2_hero
 {
 	bool Wanted();

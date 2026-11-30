@@ -2,7 +2,7 @@
 //
 // Conventions as ft2_hero.cpp: each function carries its original address, data globals keep their address in
 // their name (g_448a70), messages are written in Full Tilt 2 numbers through Msg() (ft2/ft1_engine.md).
-// All 127 functions translated; on with FT2_DEBUG=1 FT2_ALIEN_FULL=1 until played through.
+// All 127 functions translated; the rules Alien Daze plays with (FT2_ALIEN_OLD=1: the earlier ones).
 
 #include "pch.h"
 #include <algorithm>
@@ -3026,7 +3026,7 @@ namespace
 
 bool ft2_alien_rules::Wanted()
 {
-	return pb::DevDebug && getenv("FT2_ALIEN_FULL");
+	return !getenv("FT2_ALIEN_OLD"); // FT2_ALIEN_OLD=1: the earlier re-created rules (ft2_alien.cpp) instead
 }
 
 bool ft2_alien_rules::WantedHere()

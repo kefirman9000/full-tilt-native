@@ -4106,7 +4106,7 @@ namespace
 
 bool ft2_hero::Wanted()
 {
-	return pb::DevDebug && getenv("FT2_HERO_FULL");
+	return !getenv("FT2_HERO_OLD"); // FT2_HERO_OLD=1: the earlier re-created rules (ft2_control.cpp) instead
 }
 
 bool ft2_hero::Link(TPinballTable* table)

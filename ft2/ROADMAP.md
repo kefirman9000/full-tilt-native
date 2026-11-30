@@ -116,13 +116,13 @@ FT2 engine (common\src of the exes) still to translate:
 
 Rules, function by function (rule table entries / functions in the module):
 - [x] Captain Hero: hero\src\control.cpp 0x40107c-0x40943c, 245 functions, rule table 133 entries at 0x4403a0
-      (ft2_hero.cpp; FT2_DEBUG=1 FT2_HERO_FULL=1 until played through, then the default)
+      (ft2_hero.cpp; the default, FT2_HERO_OLD=1 the earlier rules)
 - [x] Alien Daze: alien\src\control.cpp 0x42c418-0x432a6c, 127 functions, rule table 63 entries at 0x442dd8
-      (ft2_alien_rules.cpp; FT2_DEBUG=1 FT2_ALIEN_FULL=1 until played through). FT2's light group (mad.exe
+      (ft2_alien_rules.cpp; the default, FT2_ALIEN_OLD=1 the earlier rules). FT2's light group (mad.exe
       0x40f780) numbers its messages as this engine's TLightGroup + 6 (30-53; 43 / 44 the on / light counts); the
       stun magnet s_mag01 (type 1042) is a TFt1Magnet under these rules
 - [x] Mad Scientist: mad\src\control.cpp 0x42c500-0x433250, 180 functions, rule table 53 entries at 0x444004
-      (ft2_mad_rules.cpp; FT2_DEBUG=1 FT2_MAD_FULL=1 until played through; its 65 type 1045 parts are FT2
+      (ft2_mad_rules.cpp; the default, FT2_MAD_OLD=1 the earlier rules; its 65 type 1045 parts are FT2
       TAnimLight, lit one by one by the rules' light sequences; the flask kickout's FT2 69 drops the ball through
       to collision group 6, the flask)
 - [x] Dragon's Keep (DRAGON.EXE segment 23), Skulduggery (PIRATES.EXE segment 23)

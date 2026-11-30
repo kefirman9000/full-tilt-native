@@ -8,7 +8,7 @@ enum class MessageCode;
 // functions; rule table 0x444004, 53 entries; tag list 0x444354, 266 entries; light sequences set up by 0x4332d4).
 // Conventions as ft2_hero.h.
 //
-// Development: with FT2_DEBUG=1 FT2_MAD_FULL=1 these rules run the table instead of the generic ones.
+// These rules run Mad Scientist; FT2_MAD_OLD=1 brings back the earlier re-created rules (ft2_mad.cpp).
 namespace ft2_mad_rules
 {
 	bool Wanted();

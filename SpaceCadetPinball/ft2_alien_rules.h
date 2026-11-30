@@ -8,7 +8,7 @@ enum class MessageCode;
 // functions; rule table 0x442dd8, 63 entries; tag list 0x4431c8, 221 entries). Conventions as ft2_hero.h: messages
 // in Full Tilt 2 numbers, each function under its original address.
 //
-// Work in progress: not linked to the table until every function is translated (then FT2_ALIEN_FULL=1).
+// These rules run Alien Daze; FT2_ALIEN_OLD=1 brings back the earlier re-created rules (ft2_alien.cpp).
 namespace ft2_alien_rules
 {
 	bool Wanted();
