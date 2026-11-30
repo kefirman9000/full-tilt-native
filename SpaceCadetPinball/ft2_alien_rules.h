@@ -12,6 +12,7 @@ enum class MessageCode;
 namespace ft2_alien_rules
 {
 	bool Wanted();
+	bool WantedHere(); // Wanted() and the table loading is ALIEN.DAT
 	bool Link(TPinballTable* table);
 	void Clear();
 	bool Handle(MessageCode code, TPinballComponent* cmp);

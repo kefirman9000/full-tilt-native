@@ -1,5 +1,7 @@
 #include "pch.h"
 #include "TBlocker.h"
+#include "ft2_mad_rules.h"
+#include "ft2_alien_rules.h"
 
 
 #include "control.h"
@@ -27,7 +29,11 @@ TBlocker::TBlocker(TPinballTable* table, int groupIndex) : TCollisionComponent(t
 
 	// Full Tilt 1 tables (Full Tilt engine, Space Cadet layout): every state of the group is a position with its own
 	// wall (15:3a83: up to 8; the walls switch with +0x68[frame])
-	Ft1 = pb::FT2Table && !pb::FT2FullScreen && groupIndex > 0;
+	// Full Tilt 2's blocker (mad.exe 0x41c144) is the same class with its codes 2 higher (57-62, 71); its tables use it
+	// so when their translated rules run (Alien Daze's gates, gangway and loop diverter, Mad Scientist's one-way
+	// gates)
+	Ft1 = pb::FT2Table && groupIndex > 0 &&
+	      (!pb::FT2FullScreen || ft2_alien_rules::WantedHere() || ft2_mad_rules::WantedHere());
 	if (Ft1)
 	{
 		FrameCount = std::max(1, std::min(8, static_cast<int>(loader::query_visual_states(groupIndex))));

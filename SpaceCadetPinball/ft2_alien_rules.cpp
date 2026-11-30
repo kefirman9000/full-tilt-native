@@ -73,6 +73,8 @@ namespace
 		case 67: return MessageCode::TSinkResetTimer;
 		case 77: return MessageCode::Ft1Activate;
 		case 78: return MessageCode::Ft1Deactivate;
+		case 57: return MessageCode::TBlockerDisable;       // FT1 55: down frame by frame (after value s)
+		case 58: return MessageCode::TBlockerEnable;        // FT1 56: up
 		case 59: return MessageCode::Ft1BlockerSetPosition; // FT1 57
 		case 60: return MessageCode::Ft1BlockerMoveTo;      // FT1 58
 		case 61: return MessageCode::Ft1BlockerShowLast;    // FT1 59
@@ -3019,6 +3021,19 @@ namespace
 bool ft2_alien_rules::Wanted()
 {
 	return pb::DevDebug && getenv("FT2_ALIEN_FULL");
+}
+
+bool ft2_alien_rules::WantedHere()
+{
+	if (!Wanted())
+		return false;
+	std::string t = pb::TableFile;
+	auto slash = t.find_last_of("/\\");
+	if (slash != std::string::npos)
+		t = t.substr(slash + 1);
+	for (auto& ch : t)
+		ch = static_cast<char>(toupper(static_cast<unsigned char>(ch)));
+	return t == "ALIEN.DAT";
 }
 
 bool ft2_alien_rules::Link(TPinballTable* table)

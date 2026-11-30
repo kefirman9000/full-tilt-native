@@ -74,6 +74,8 @@ namespace
 		case 67: return MessageCode::TSinkResetTimer;
 		case 77: return MessageCode::Ft1Activate;
 		case 78: return MessageCode::Ft1Deactivate;
+		case 57: return MessageCode::TBlockerDisable;       // FT1 55: down frame by frame (after value s)
+		case 58: return MessageCode::TBlockerEnable;        // FT1 56: up
 		case 59: return MessageCode::Ft1BlockerSetPosition; // FT1 57
 		case 60: return MessageCode::Ft1BlockerMoveTo;      // FT1 58
 		case 61: return MessageCode::Ft1BlockerShowLast;    // FT1 59
