@@ -16,5 +16,8 @@ namespace ft1_pirates
 	bool Link(TPinballTable* table);
 	void Clear();
 	bool Handle(MessageCode code, TPinballComponent* cmp);
-	bool TableHandler(MessageCode code); // the table's own messages (23:06e7), true when the translation is active
+	bool TableHandler(MessageCode code);
+	void Text(int code);  // the engine's info box messages 87-110 (104 the credits, 105 stop, 106 the quotes)
+	void Key(int key);    // a key in play: the table's cheats
+	void Flipper();       // a flipper key pressed // the table's own messages (23:06e7), true when the translation is active
 }

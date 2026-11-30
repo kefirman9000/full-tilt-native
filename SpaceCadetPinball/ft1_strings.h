@@ -11,4 +11,6 @@ namespace ft1_strings
 	// String with resource id, or "" if there is none
 	const char* Get(int id);
 	bool Loaded();
+	// The 0-terminated text at offset of the program's data segment (its auto data segment), or ""
+	std::string Data(unsigned offset);
 }

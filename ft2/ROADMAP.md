@@ -126,5 +126,8 @@ Rules, function by function (rule table entries / functions in the module):
       TAnimLight, lit one by one by the rules' light sequences; the flask kickout's FT2 69 drops the ball through
       to collision group 6, the flask)
 - [x] Dragon's Keep (DRAGON.EXE segment 23), Skulduggery (PIRATES.EXE segment 23)
-- [ ] Dragon's Keep / Skulduggery leftovers: 23:0000 attract texts, 23:00db / 23:0115 the info box's own
-      engine messages (Player N, Ball N, Game Over ... texts 2001-2018), 23:7afe cheat keys
+- [x] Dragon's Keep / Skulduggery leftovers: the credits / quotes scroller (23:0000 / 23:0012, stop 23:00db /
+      23:00ed, texts read from the program's data segment), the engine's info box messages 87-110 (23:0115 /
+      23:0127; this engine shows 87-103 and 107-110 itself with the same texts, 104 credits after 60 s idle, 105
+      stop, 106 quotes), the keys (23:7afe / 23:9f94: 1MAX, NMAX, PB / GMAX, QUOTE; a flipper key hurries the bonus).
+      Not identified: 18:0f52 (message 88) and the engine flag ds:0x1d0 the PB / GMAX cheat toggles

@@ -3,6 +3,8 @@
 #include "pb.h"
 #include "ft2_alien_rules.h"
 #include "ft2_mad_rules.h"
+#include "ft1_pirates.h"
+#include "ft1_dragon.h"
 #include "ft2_hero.h"
 #include "ft2_control.h"
 #include <fstream>
@@ -257,7 +259,12 @@ void pb::firsttime_setup()
 
 void pb::mode_change(GameModes mode)
 {
-	if (CreditsActive && MissTextBox)
+	if (CreditsActive && FT2Table)
+	{
+		ft1_dragon::Text(105);
+		ft1_pirates::Text(105);
+	}
+	else if (CreditsActive && MissTextBox)
 		MissTextBox->Clear(true);
 	CreditsActive = false;
 	IdleTimerMs = 0;
@@ -360,6 +367,18 @@ void pb::frame(float dtMilliSec, bool composite)
 		if (IdleTimerMs >= 60000 && !CreditsActive)
 		{
 			PushCheat("credits");
+		}
+	}
+	// Dragon's Keep and Skulduggery: the engine tells their rules 104 and they scroll the credits from their own
+	// program (DRAGON.EXE 23:0115 / PIRATES.EXE 23:0127); a key or a mode change tells them 105
+	if (FullTiltMode && !demo_mode && FT2Table && !FT2FullScreen && game_mode == GameModes::InGame)
+	{
+		IdleTimerMs += dtMilliSec;
+		if (IdleTimerMs >= 60000 && !CreditsActive)
+		{
+			CreditsActive = true;
+			ft1_dragon::Text(104);
+			ft1_pirates::Text(104);
 		}
 	}
 
@@ -722,7 +741,12 @@ void pb::InputDown(GameInput input)
 	if (game_mode != GameModes::InGame || winmain::single_step || demo_mode)
 		return;
 
-	if (CreditsActive)
+	if (CreditsActive && FT2Table)
+	{
+		ft1_dragon::Text(105);
+		ft1_pirates::Text(105);
+	}
+	else if (CreditsActive && MissTextBox)
 		MissTextBox->Clear(true);
 	CreditsActive = false;
 	IdleTimerMs = 0;
@@ -736,9 +760,13 @@ void pb::InputDown(GameInput input)
 		{
 		case GameBindings::LeftFlipper:
 			MainTable->Message(MessageCode::LeftFlipperInputPressed, time_now);
+			ft1_dragon::Flipper(); // the FT1 key handler (DRAGON.EXE 23:7afe / PIRATES.EXE 23:9f94)
+			ft1_pirates::Flipper();
 			break;
 		case GameBindings::RightFlipper:
 			MainTable->Message(MessageCode::RightFlipperInputPressed, time_now);
+			ft1_dragon::Flipper();
+			ft1_pirates::Flipper();
 			break;
 		case GameBindings::Plunger:
 			MainTable->Message(MessageCode::PlungerInputPressed, time_now);

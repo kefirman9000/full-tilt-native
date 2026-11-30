@@ -8,6 +8,7 @@
 #include "ft1_pirates.h"
 
 #include "control.h"
+#include "timer.h"
 #include "ft1_strings.h"
 #include "ft_log.h"
 #include "pb.h"
@@ -3983,6 +3984,170 @@ namespace
 			return;
 		cmp->Control->ControlFunc(code, cmp);
 	}
+	// ---- the info box's timed texts and the engine's messages 87-110 (23:0012, 23:00ed, 23:0127) ----
+	int g_36d4 = 0;    // the scroller's timer
+	int g_36d8 = 0;    // 1 the quotes (ds:0x36da), 0 the credits (ds:0x3324)
+	std::string ScrollText;  // that text, read from the program's data segment (lines end with '~')
+	size_t g_653a = 0;   // the next line in it
+
+	// 23:0012: one line in the info box until the next, every 2 s; after the last, from the start again
+	void Scroller(int, void* restart)
+	{
+		if (g_36d4)
+			timer::kill(g_36d4);
+		g_36d4 = 0;
+		if (restart)
+		{
+			ScrollText = ft1_strings::Data(g_36d8 ? 0x36da : 0x3324);
+			g_653a = 0;
+		}
+		std::string line;
+		while (g_653a < ScrollText.size() && ScrollText[g_653a] != '~')
+			line += ScrollText[g_653a++];
+		bool atEnd = g_653a >= ScrollText.size();
+		g_653a++;
+		Display(line.c_str(), -1.0f, 0);
+		g_36d4 = timer::set(2.0f, atEnd ? reinterpret_cast<void*>(1) : nullptr, Scroller);
+	}
+
+	void ScrollerStop() // 23:00ed
+	{
+		if (g_36d4)
+			timer::kill(g_36d4);
+		g_36d4 = 0;
+		if (info_text_box.Component)
+			info_text_box.Component->Clear(); // 18:16bf
+	}
+
+	// 23:0127: the engine's messages to the rules for the info box. This engine shows 87-103 and 107-110 itself
+	// with the same texts (2001-2018, 2036-2039); 104-106 come here: 104 the credits, 105 stop, 106 the quotes
+	void EngineText(int code)
+	{
+		if (pb::DevDebug && code >= 104 && code <= 106)
+			ftlog::Line("FT1 engine text " + std::to_string(code));
+		switch (code)
+		{
+		case 87: InfoClear(); break; // 18:0b0c
+		case 88: break;               // TODO(18:0f52): the info box's call not identified
+		case 89: Display(ft1_strings::Get(2003), -1.0f, 0); break; // Game Paused
+		case 90: Display(ft1_strings::Get(2002), -1.0f, 0); break; // Game Over
+		case 91: Display(ft1_strings::Get(2004), 0.5f, 0); break;  // Continue Play
+		case 92: Display(ft1_strings::Get(2001), -1.0f, 0); break; // F2 Starts New Game
+		case 93: Display(ft1_strings::Get(2005), 2.0f, 0); break;  // Careful...
+		case 94: Display(ft1_strings::Get(2006), -1.0f, 0); break; // TILT!
+		case 95:
+			if (!g_22f2)
+				InfoClear();
+			break;
+		case 96: case 98: case 100: case 102: // Demo Player n
+			Display(ft1_strings::Get(2015 + (code - 96) / 2), -1.0f, 0);
+			break;
+		case 97: case 99: case 101: case 103: // Player n
+			Display(ft1_strings::Get(2007 + (code - 97) / 2), -1.0f, 0);
+			break;
+		case 104:
+			g_36d8 = 0;
+			Scroller(0, reinterpret_cast<void*>(1));
+			break;
+		case 105:
+			ScrollerStop();
+			break;
+		case 106:
+			g_36d8 = 1;
+			Scroller(0, reinterpret_cast<void*>(1));
+			break;
+		case 107: Display(ft1_strings::Get(2038), -1.0f, 0); break; // Sound Effects: On
+		case 108: Display(ft1_strings::Get(2039), -1.0f, 0); break; // Sound Effects: Off
+		case 109: Display(ft1_strings::Get(2036), -1.0f, 0); break; // Music: On
+		case 110: Display(ft1_strings::Get(2037), -1.0f, 0); break; // Music: Off
+		default: break;
+		}
+	}
+
+	// ---- 23:9f94: the keys ----
+	int g_37ec = 0; // the cheat's last key
+	int g_37ee = 0;  // which cheat
+	int g_01d0 = 0;    // TODO: the engine's flag at ds:0x1d0 (read by its loader, 3:05af), not identified
+
+	// A flipper key in the bonus count (state 0x10) hurries it; a key stops the quotes; then the cheats (no
+	// "hidden test" needed): 1MAX an extra ball, NMAX the map mission picked starts, GMAX the flag at
+	// ds:0x1d0, QUOTE the quotes. Cheats mark the game (+0x52, CheatsUsed)
+	// 23:9f14 - the cheat's extra ball (tabb00, text 3014 for `time` s)
+	void CheatExtraBall(float time)
+	{
+		control::TableG->ExtraBalls = 1; // +0x144
+		Play(tabb00wave);
+		if (time > 0.0f)
+			Display(ft1_strings::Get(3014), time, 0);
+	}
+
+	void FlipperKey()
+	{
+		if (Field(info_text_box) == 0x10 && g_22f2)
+			MissionEvent(MessageCode::TFlipperExtend, nullptr); // FT1 1
+	}
+
+	void CheatKey(int key)
+	{
+		if (g_36d8 && g_36d4)
+			EngineText(105);
+		auto t = control::TableG;
+		auto start = [&](int n) { if (g_37ec == 0) { g_37ec = key; g_37ee = n; } else g_37ec = 0; };
+		auto after = [&](std::initializer_list<int> prev)
+		{
+			for (auto p : prev)
+				if (g_37ec == p)
+				{
+					g_37ec = key;
+					return;
+				}
+			g_37ec = 0;
+		};
+		switch (key)
+		{
+		case '1': start(1); break;
+		case 'N': start(2); break;
+		case 'F': start(3); break;
+		case 'G': start(4); break;
+		case 'Q': start(5); break;
+		case 'M': after({'1', 'F', 'N', 'G'}); break;
+		case 'A': after({'M'}); break;
+		case 'U': after({'Q'}); break;
+		case 'O': after({'U'}); break;
+		case 'T': after({'O'}); break;
+		case 'E':
+			if (g_37ec == 'T')
+			{
+				EngineText(106);
+				g_37ec = 0;
+			}
+			break;
+		case 'X':
+			if (g_37ec == 'A')
+			{
+				if (g_37ee == 1)
+				{
+					CheatExtraBall(2.0f);
+					t->CheatsUsed = 1; // +0x52
+				}
+				else if (g_37ee == 2 && Field(info_text_box) == 2)
+				{
+					g_6520 = 1;
+					StartPicked(); // 23:3c73
+					t->CheatsUsed = 1;
+				}
+				else if (g_37ee == 4)
+					g_01d0 = 1 - g_01d0;
+				g_37ec = 0;
+			}
+			break;
+		default: // the other keys end it ('E' and 'X' out of turn keep it)
+			g_37ec = 0;
+			break;
+		}
+		if (!g_37ec)
+			g_37ee = 0;
+	}
 }
 
 bool ft1_pirates::Wanted()
@@ -4037,4 +4202,22 @@ bool ft1_pirates::TableHandler(MessageCode code)
 		return false;
 	TableControl(code);
 	return true;
+}
+
+void ft1_pirates::Text(int code)
+{
+	if (Active)
+		EngineText(code);
+}
+
+void ft1_pirates::Key(int key)
+{
+	if (Active && !pb::IsDemo())
+		CheatKey(toupper(key));
+}
+
+void ft1_pirates::Flipper()
+{
+	if (Active)
+		FlipperKey();
 }

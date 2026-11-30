@@ -925,6 +925,8 @@ void control::pbctrl_bdoor_controller(char key)
 {
 	ft2_hero::CheatKey(key); // Captain Hero's '0'-'6' (hero.exe 0x408ccc)
 	ft2_mad_rules::CheatKey(key); // Mad Scientist's (mad.exe 0x43317c)
+	ft1_dragon::Key(key);         // Dragon's Keep's (DRAGON.EXE 23:7afe)
+	ft1_pirates::Key(key);        // Skulduggery's (PIRATES.EXE 23:9f94)
 
 	// Buffer large enough for longest cheat + null
 	static char cheatBuffer[11 + 1]{};
@@ -987,6 +989,10 @@ void control::pbctrl_bdoor_controller(char key)
 		strcmp(bufferEnd - 11, "hidden\ttest") == 0)
 	{
 		pb::cheat_mode ^= true;
+	}
+	else if (pb::FT2Table && !pb::FT2FullScreen)
+	{
+		return; // Dragon's Keep / Skulduggery: their own keys (above); Space Cadet's need its parts
 	}
 	else if (strcmp(bufferEnd - 4, "gmax") == 0)
 	{
