@@ -3294,5 +3294,5 @@ void ft2_mad_rules::Event(int event)
 void ft2_mad_rules::CheatKey(int key)
 {
 	if (Active && !pb::IsDemo() && pb::cheat_mode)
-		MadCheatKey(key);
+		MadCheatKey(toupper(key)); // the original compares virtual key codes (upper case)
 }
