@@ -1291,7 +1291,11 @@ bool ft2_mad::Collision(TPinballComponent* caller)
 			show(text(3012, "Lightning Rod Activated!"), 2.5f);
 			wave("wave43");
 		}
-		eject(caller);
+		// the ball comes back out of Igor's sink (0x42f118: igor_sink 67); the tower's own exit leads back in
+		if (auto igor = part("igor_sink"))
+			eject(igor);
+		else
+			eject(caller);
 		return true;
 	}
 
