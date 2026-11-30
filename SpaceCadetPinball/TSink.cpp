@@ -37,6 +37,9 @@ TSink::TSink(TPinballTable* table, int groupIndex) : TCollisionComponent(table, 
 		EjectZ = floatArr[3];
 	}
 	TimerTime = *loader::query_float_attribute(groupIndex, 0, 407);
+	if (pb::FT2FullScreen)
+		if (auto speed = loader::query_float_attribute(groupIndex, 0, 401))
+			MaxCatchSpeed = speed[0];
 }
 
 int TSink::Message(MessageCode code, float value)
@@ -74,6 +77,14 @@ void TSink::Collision(TBall* ball, vector2* nextPosition, vector2* direction, fl
 	if (PinballTable->TiltLockFlag)
 	{
 		PinballTable->Drain->Collision(ball, nextPosition, direction, distance, edge);
+	}
+	else if (ball->Speed > MaxCatchSpeed)
+	{
+		// too fast: it rolls over (Alien Daze's corn field sinks)
+		ball->Position.X = nextPosition->X;
+		ball->Position.Y = nextPosition->Y;
+		ball->RayMaxDistance -= distance;
+		ball->not_again(edge);
 	}
 	else
 	{

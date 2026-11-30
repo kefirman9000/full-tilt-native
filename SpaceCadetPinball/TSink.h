@@ -31,4 +31,5 @@ public:
 	// and the ball it puts out carries it (+0x140), e.g. 3 = thrown by one of Captain Hero's henchmen
 	static int Ft2NextEjectTag;
 	int EjectTag = 0;
+	float MaxCatchSpeed = 1e9f; // FT2 attribute 401: a faster ball rolls over (mad.exe 0x41fc54)
 };
