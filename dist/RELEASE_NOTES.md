@@ -6,6 +6,20 @@
 
 **Game data is not included.** Copy your original game folders into `Put game files here` and start `FullTiltPinball.exe`: tables are found and sorted automatically.
 
+**New in 0.14.0: all three Full Tilt! 2 tables run their original rules, function by function**
+- Captain Hero, Alien Daze and Mad Scientist now play with rules translated one to one from their own programs
+  (hero.exe, Alien.exe, mad.exe: every function of each table's rule module). Set FT2_HERO_OLD=1, FT2_ALIEN_OLD=1
+  or FT2_MAD_OLD=1 to go back to the earlier rules.
+- Ramps on the Full Tilt! 2 tables pull the ball the right way (down the slope, as the original computes it); a
+  ball could sit for good at the top of Mad Scientist's mercury ramp.
+- Mad Scientist: the flask (mix with the left flipper, empty with the right), all fifteen potions, the five
+  experiments with their timers, the bubbling / plasma / lightning lights, the one-way gates' animations.
+- Captain Hero: the henchmen's bumpers appear and disappear with them (a ball could be lost in a henchman's hole).
+- Alien Daze: the stun magnet, the gates, gangway and loop diverter move; the corn field holes let fast balls roll
+  over; the cow target goes up and down.
+- Dragon's Keep and Skulduggery: the credits scroll in the info box after a minute without input, and the original
+  cheat codes work (1MAX extra ball, QUOTE, ...).
+
 **New in 0.12.5: Captain Hero's powers and Mr. Pling**
 - The kickout s_kout01 gives Super Strength (pop bumpers score x3), Super Speed (pop bumpers and slingshots kick
   much harder) and Flight in turn, 75,000 each, 30 seconds each with their lights (hero.exe 0x4061f0). The Super
