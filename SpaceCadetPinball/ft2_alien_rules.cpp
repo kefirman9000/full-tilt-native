@@ -182,21 +182,18 @@ namespace
 			animation->Ft2Message(code, value);
 	}
 
-	// A light group's FT2 message. TODO(engine): decode Full Tilt 2's light group class; until then 32 / 33 chase
-	// forward / backward (value = step), 40 stop, 41 start, as read from the rules' use of them.
+	// FT2's TLightGroup (mad.exe 0x40f780, the same class in every FT2 exe) numbers its messages as this engine's
+	// TLightGroup plus 6: 30 step backward ... 40 reset, 41 turn on at index ... 52 start flasher (43 / 44 the on and
+	// light counts). Below 30 the group passes a light message to each light.
 	void GroupMsg(component_tag_base& tag, int code, float value)
 	{
 		auto comp = tag.GetComponent();
 		if (!comp)
 			return;
-		switch (code)
-		{
-		case 32: comp->Message(MessageCode::TLightGroupOffsetAnimationForward, value); break;
-		case 33: comp->Message(MessageCode::TLightGroupOffsetAnimationBackward, value); break;
-		case 40: comp->Message(MessageCode::TLightGroupReset, value); break;
-		case 41: break; // start: the next chase message starts it
-		default: comp->Message(Ft2Code(code), value); break;
-		}
+		if (code >= 30 && code <= 53)
+			comp->Message(static_cast<MessageCode>(code - 6), value);
+		else
+			comp->Message(Ft2Code(code), value);
 	}
 
 	void PlayMusic(int track) // 0x4033a4

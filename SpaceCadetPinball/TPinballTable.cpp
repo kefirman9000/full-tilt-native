@@ -208,7 +208,9 @@ TPinballTable::TPinballTable(): TPinballComponent(nullptr, -1, false)
 				break;
 			case 1042:
 				// Full Tilt 1 magnet (Skulduggery): only with its rules, which switch it off and on
-				if (pb::FT2Table && !pb::FT2FullScreen && ft1_pirates::Wanted())
+				// and Alien Daze's stun magnet s_mag01 under its translated rules (FT2 77 / 78 switch it on and off)
+				if (pb::FT2Table && ((!pb::FT2FullScreen && ft1_pirates::Wanted()) ||
+				                     (pb::FT2FullScreen && ft2_alien_rules::Wanted())))
 					new TFt1Magnet(this, groupIndex);
 				break;
 			case 1043:
