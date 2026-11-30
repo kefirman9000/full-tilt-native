@@ -1,5 +1,6 @@
 #include "pch.h"
 #include "TRamp.h"
+#include "pb.h"
 
 
 #include "control.h"
@@ -132,6 +133,17 @@ TRamp::TRamp(TPinballTable* table, int groupIndex) : TCollisionComponent(table, 
 			PinballTable->GravityDirVectMult;
 		plane.FieldForce.Y = sin(plane.GravityAngle2) * sin(plane.GravityAngle1) *
 			PinballTable->GravityDirVectMult;
+		if (pb::FT2FullScreen)
+		{
+			// Full Tilt 2 (mad.exe 0x41e9f0): the table's gravity along the plane z = a x + b y + c, from its slope
+			// rather than the stored angles, which in this engine's turned-round world would push balls up the
+			// ramps (Mad Scientist's mercury ramp held a ball at its crest)
+			auto a = plane.BallCollisionOffset.X, b = plane.BallCollisionOffset.Y;
+			auto k = (sin(PinballTable->GravityAngleX) * b - cos(PinballTable->GravityAngleX)) *
+				PinballTable->GravityDirVectMult / (a * a + b * b + 1.0f);
+			plane.FieldForce.X = a * k;
+			plane.FieldForce.Y = b * k;
+		}
 	}
 
 	Field.ActiveFlag = &ActiveFlag;
