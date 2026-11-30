@@ -130,4 +130,5 @@ Rules, function by function (rule table entries / functions in the module):
       23:00ed, texts read from the program's data segment), the engine's info box messages 87-110 (23:0115 /
       23:0127; this engine shows 87-103 and 107-110 itself with the same texts, 104 credits after 60 s idle, 105
       stop, 106 quotes), the keys (23:7afe / 23:9f94: 1MAX, NMAX, PB / GMAX, QUOTE; a flipper key hurries the bonus).
-      Not identified: 18:0f52 (message 88) and the engine flag ds:0x1d0 the PB / GMAX cheat toggles
+      Message 88 (18:0f52) redraws the box. Not identified: the engine flag ds:0x1d0 the PB / GMAX cheat toggles
+      (copied by the table constructor, 3:05af)

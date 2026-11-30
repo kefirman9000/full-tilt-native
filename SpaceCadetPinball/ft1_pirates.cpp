@@ -4028,7 +4028,7 @@ namespace
 		switch (code)
 		{
 		case 87: InfoClear(); break; // 18:0b0c
-		case 88: break;               // TODO(18:0f52): the info box's call not identified
+		case 88: break;               // 18:0f52 redraws the box's text; this engine draws it every frame
 		case 89: Display(ft1_strings::Get(2003), -1.0f, 0); break; // Game Paused
 		case 90: Display(ft1_strings::Get(2002), -1.0f, 0); break; // Game Over
 		case 91: Display(ft1_strings::Get(2004), 0.5f, 0); break;  // Continue Play
