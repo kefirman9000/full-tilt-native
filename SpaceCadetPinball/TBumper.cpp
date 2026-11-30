@@ -97,6 +97,12 @@ int TBumper::Message(MessageCode code, float value)
 			TBumper::Message(MessageCode::TBumperSetBmpIndex, static_cast<float>(BmpIndex));
 			break;
 		}
+	case MessageCode::Ft2BumperShow:
+		SetShown(true);
+		break;
+	case MessageCode::Ft2BumperHide:
+		SetShown(false);
+		break;
 	case MessageCode::Reset:
 		{
 			if (Timer)

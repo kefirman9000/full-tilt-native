@@ -29,6 +29,7 @@
 #include "TBall.h"
 #include "TCollisionComponent.h"
 #include "TLight.h"
+#include "TBumper.h"
 #include "TPinballComponent.h"
 #include "TPinballTable.h"
 #include "TSink.h"
@@ -93,7 +94,12 @@ namespace
 
 	int Msg(TPinballComponent* comp, int code, float value)
 	{
-		return comp ? comp->Message(Ft2Code(code), value) : 0;
+		if (!comp)
+			return 0;
+		// a bumper's 12 / 13 show and hide it (FT2's bumper class, mad.exe 0x41b194); 11 stays its picture
+		if ((code == 12 || code == 13) && dynamic_cast<TBumper*>(comp))
+			return comp->Message(code == 12 ? MessageCode::Ft2BumperShow : MessageCode::Ft2BumperHide, value);
+		return comp->Message(Ft2Code(code), value);
 	}
 
 	int Msg(component_tag_base& tag, int code, float value)
@@ -832,7 +838,7 @@ namespace
 	{
 		if (index == -1)
 			return;
-		Msg(*g_441284[index], 13, 0.0f); // the bumper's picture back
+		Msg(*g_441284[index], 13, 0.0f); // the henchman gone (FT2 13: the bumper hidden, mad.exe 0x41b322)
 		Activate(*g_441294[index], false);
 		SeqOff(*Seq4412a4[index]);
 	}

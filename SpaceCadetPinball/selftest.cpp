@@ -744,6 +744,20 @@ void selftest::Frame(float dtMilliSec)
 		}
 	}
 
+	// No ball on the table for a long time during a game (a ball kept in a sink or kickout that nothing lets go)
+	static float noBallTime = 0.0f;
+	if (!anyActive && pb::game_mode == GameModes::InGame)
+	{
+		noBallTime += dt;
+		if (noBallTime > 90.0f)
+		{
+			finish("no ball on the table for 90 s (held somewhere?)");
+			return;
+		}
+	}
+	else
+		noBallTime = 0.0f;
+
 	// A ball sitting still away from the plunger (stuck on something)
 	if (moving && !atPlunger && moving->Speed < 0.05f * moving->Radius && distance(moving->Position, StillPos) < moving->Radius)
 	{

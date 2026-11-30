@@ -1,5 +1,6 @@
 #include "pch.h"
 #include "TSoloTarget.h"
+#include "pb.h"
 
 
 #include "control.h"
@@ -26,6 +27,17 @@ int TSoloTarget::Message(MessageCode code, float value)
 	case MessageCode::TSoloTargetDisable:
 	case MessageCode::TSoloTargetEnable:
 		ActiveFlag = code == MessageCode::TSoloTargetEnable;
+		break;
+	// Full Tilt 2's target (mad.exe 0x41bd7c): 77 up, 78 down (55 / 56 are this engine's disable / enable) (Alien Daze's cow)
+	case MessageCode::Ft1Activate:
+		if (!pb::FT2FullScreen)
+			return 0;
+		ActiveFlag = 1;
+		break;
+	case MessageCode::Ft1Deactivate:
+		if (!pb::FT2FullScreen)
+			return 0;
+		ActiveFlag = 0;
 		break;
 	case MessageCode::Reset:
 		if (Timer)
