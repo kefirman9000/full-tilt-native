@@ -117,3 +117,22 @@ in hero.exe:
   initial frame. Alien's blockers carry no walls (pictures only).
 - FT2 sinks put the ejected ball on attribute 1301's layer (else their own collision group) at the ball radius plus
   601[3] (FT1 15:8fdc / 15:920d, same in FT2).
+
+## Full Tilt 2 part classes (read from mad.exe; the same engine in hero.exe and Alien.exe)
+Messages to parts are FT1's + 2 below 1000 except where noted. Read from each class's Message (vtable slot 1):
+- Light group (1026, 0x40f780): this engine's TLightGroup code + 6 (30-53): 40 reset, 41 on at index, 43 / 44 the
+  on / light counts; below 30 a light message passed to every light.
+- Blocker (1011, 0x41c144): the FT1 blocker: 57 down, 58 up, 59 set frame, 60 step to frame, 61 last, 62 none,
+  71 timer; arriving tells the rules 63. TBlocker's Ft1 mode, on for FT2 tables when their translated rules run.
+- Bumper (1005, 0x41b194): 11 picture index, 12 shown and hittable, 13 hidden (Ft2BumperShow / Ft2BumperHide).
+- Target (1019, 0x41bd7c): 77 up, 78 down, 55 / 56 down / up. Popup target (1006, 0x41bb94): 55 down, 56 up after
+  `value` s.
+- Kickout (1012, 0x41d6c8): 66 eject after `value` s (below 0 its own time), 69 lets the ball go in place onto
+  collision group round(value) (Ft2KickoutDrop; Mad's flask), 80 removes the ball, 77 / 78 on / off.
+- Sink (1017, 0x41fe9c / collision 0x41fc54): a ball faster than attribute 401 (default 1e9) rolls over it; 67 puts a
+  ball out.
+- Gate (1013, 0x41c5d8): 64 closed and hidden, 65 open (waits while a ball is in it).
+- TAnimLight (1045): a picture lit on its own (Mad's bubbles, plasma, lightning, flask): a TLight under the rules.
+- Ramp planes (1021, 0x41e9f0): gravity along the plane z = a x + b y + c is (a k, b k) with
+  k = (sin(tilt) b - cos(tilt)) gravity / (a^2 + b^2 + 1), tilt and gravity from the table's attribute 305
+  (table +0x119 / +0x115); the stored plane angles are not used.
