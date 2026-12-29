@@ -14,6 +14,7 @@
 #include "pb.h"
 #include "midi.h"
 #include "score.h"
+#include "TBall.h"
 #include "TBlocker.h"
 #include "TLight.h"
 #include "TLightGroup.h"
@@ -4067,11 +4068,10 @@ namespace
 	// ---- 23:9f94: the keys ----
 	int g_37ec = 0; // the cheat's last key
 	int g_37ee = 0;  // which cheat
-	int g_01d0 = 0;    // TODO: the engine's flag at ds:0x1d0 (read by its loader, 3:05af), not identified
 
 	// A flipper key in the bonus count (state 0x10) hurries it; a key stops the quotes; then the cheats (no
-	// "hidden test" needed): 1MAX an extra ball, NMAX the map mission picked starts, GMAX the flag at
-	// ds:0x1d0, QUOTE the quotes. Cheats mark the game (+0x52, CheatsUsed)
+	// "hidden test" needed): 1MAX an extra ball, NMAX the map mission picked starts, GMAX the ball's
+	// second bitmap (ds:0x1d0, the smiley), QUOTE the quotes. Cheats mark the game (+0x52, CheatsUsed)
 	// 23:9f14 - the cheat's extra ball (tabb00, text 3014 for `time` s)
 	void CheatExtraBall(float time)
 	{
@@ -4137,7 +4137,7 @@ namespace
 					t->CheatsUsed = 1;
 				}
 				else if (g_37ee == 4)
-					g_01d0 = 1 - g_01d0;
+					TBall::SecondBitmap = 1 - TBall::SecondBitmap; // ds:0x1d0, read when a ball is made (3:05af)
 				g_37ec = 0;
 			}
 			break;

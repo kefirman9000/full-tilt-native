@@ -136,3 +136,12 @@ Messages to parts are FT1's + 2 below 1000 except where noted. Read from each cl
 - Ramp planes (1021, 0x41e9f0): gravity along the plane z = a x + b y + c is (a k, b k) with
   k = (sin(tilt) b - cos(tilt)) gravity / (a^2 + b^2 + 1), tilt and gravity from the table's attribute 305
   (table +0x119 / +0x115); the stored plane angles are not used.
+
+## The ball's second bitmap (ds:0x1d0, ds:0x9c0)
+- The loader's query_visual (11:0d47) takes each visual's bitmap as field_nth(Bitmap8bit, ds:0x9c0): 0 the first
+  bitmap, 1 the second. Dragon's Keep and Skulduggery keep a smiley as the second bitmap of every ballN frame.
+- The ball constructor (3:05af) sets ds:0x9c0 = ds:0x1d0 for its frames; a frame with no second bitmap clears both
+  and is queried again; ds:0x9c0 goes back to 0 after the loop. Nothing else reads ds:0x1d0 (0 at start, never reset).
+- The only writers are the cheats PB (DRAGON 23:7b7f) and GMAX (PIRATES 23:a11f): ds:0x1d0 = 1 - ds:0x1d0. So the
+  smiley ball is a cheat, and it shows on balls made after it (TPinballTable::AddBall makes one when none is free).
+  This engine: TBall::SecondBitmap / TBall::UseSecondBitmap.

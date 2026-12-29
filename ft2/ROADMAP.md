@@ -23,8 +23,8 @@
 ## Later: real rules, table by table
 - [ ] Ghidra on Alien.exe (smallest). Use Full Tilt 1 CADET.EXE as a reference: its code is what the decomp was
       written from, so matching functions mark shared engine code, and what is left in Alien.exe is the table rules.
-- [ ] Port each table's rules into its own control file (like control.cpp for Space Cadet)
-- [ ] Same for Hero, Mad, then Dragon's Keep and Skulduggery
+- [x] Port each table's rules into its own control file (like control.cpp for Space Cadet)
+- [x] Same for Hero, Mad, then Dragon's Keep and Skulduggery (see the one-to-one section below)
 
 ## Long term
 - [ ] A **library of retro decompiled pinball games**: one launcher, many tables/games, each with its own data
@@ -50,9 +50,10 @@
 - [x] Dragon's Keep: every rule function and quest handler of DRAGON.EXE segment 23 translated
       (SpaceCadetPinball/ft1_dragon.cpp, on by default; FT1_DRAGON_OLD=1 for the earlier rules);
       engine parts added for it: FT1 blockers, light sweeps (1038), holes that keep the ball, ramp events 84-86.
-- [ ] Dragon's Keep: the info box's own messages (0115) and timed texts (0000/00db), the picture font.
-- [ ] Skulduggery (PIRATES.EXE, 179 functions in segment 23) translated the same way.
-- [ ] Skulduggery's cannon (a_cannon, 4-frame blocker) and launcher have no rules yet; launcher has no art in the data.
+- [x] Dragon's Keep: the info box's own messages (0115) and timed texts (0000/00db), the picture font.
+- [x] Skulduggery (PIRATES.EXE, 179 functions in segment 23) translated the same way.
+- [x] Skulduggery's cannon (a_cannon, 4-frame blocker) and launcher run their translated rules (ft1_pirates.cpp); the
+      launcher has no art in the data.
 
 ## Status 2026-11-03 (Captain Hero rules, first pass)
 - [x] Hero rule table recovered from hero.exe (133 entries; ft2/tools/ft2rules.py, notes in ft2/hero_controls.txt).
@@ -88,7 +89,8 @@
   original asserts; label it with part names, texts and helpers (see hero_rules.md).
 - Testing rules without aiming: FT2_DEBUG=1 FT2_HITS="part,part,..." sends one hit every 0.6 s after New Game
   ("wait", "drain", flippers allowed); every message the rules show is logged as "FT2DBG show:".
-- [ ] Next: Dragon's Keep and Skulduggery rule ports (ft1lift/ft1draft), per-table self-test scenarios in CI.
+- [x] Dragon's Keep and Skulduggery rule ports (ft1lift/ft1draft)
+- [ ] Per-table self-test scenarios in CI
 
 ## 2026-11-23: Skulduggery one-to-one (v0.13.2)
 - Every mission state (0-17) and every rule function of PIRATES.EXE segment 23 is translated in
@@ -130,5 +132,6 @@ Rules, function by function (rule table entries / functions in the module):
       23:00ed, texts read from the program's data segment), the engine's info box messages 87-110 (23:0115 /
       23:0127; this engine shows 87-103 and 107-110 itself with the same texts, 104 credits after 60 s idle, 105
       stop, 106 quotes), the keys (23:7afe / 23:9f94: 1MAX, NMAX, PB / GMAX, QUOTE; a flipper key hurries the bonus).
-      Message 88 (18:0f52) redraws the box. Not identified: the engine flag ds:0x1d0 the PB / GMAX cheat toggles
-      (copied by the table constructor, 3:05af)
+      Message 88 (18:0f52) redraws the box. The engine flag ds:0x1d0 the PB / GMAX cheat toggles is the ball's
+      second bitmap (the smiley), read by the ball constructor 3:05af (TBall::SecondBitmap, see ft1_engine.md)
+- [x] Dragon's Keep 23:1eda takes the sink's component tag (ds:25a4 a_sink1, 27d8 a_sink18, 25e0 a_sink4)

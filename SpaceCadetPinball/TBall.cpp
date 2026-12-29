@@ -59,12 +59,43 @@ TBall::TBall(TPinballTable* table, int groupIndex) : TCollisionComponent(table, 
 	Radius = *loader::query_float_attribute(groupIndex, 0, 500);
 	GroupIndex = groupIndex;
 	SetStyle(options::Options.BallStyle.V);
+	if (SecondBitmap)
+		UseSecondBitmap();
 	RenderSprite = new render_sprite(VisualTypes::Ball, nullptr, nullptr, 0, 0, nullptr);
 	PinballTable->CollisionCompOffset = Radius;
 	Position.Z = Radius;
 }
 
 static int BallGroup(const std::string& style);
+
+int TBall::SecondBitmap = 0;
+
+void TBall::UseSecondBitmap()
+{
+	// 3:05af: every frame of ballN is queried with the bitmap index ds:0x9c0 = ds:0x1d0; a frame without that bitmap
+	// clears both and is queried again (the frames before it keep their second bitmap); then ds:0x9c0 = 0
+	auto groupIndex = BallGroup("");
+	if (groupIndex < 0)
+		return;
+	visualStruct visual{};
+	ListBitmap->clear();
+	auto visualCount = loader::query_visual_states(groupIndex);
+	for (auto index = 0; index < visualCount && index < 50; ++index)
+	{
+		loader::query_visual(groupIndex, index, &visual);
+		if (SecondBitmap)
+		{
+			auto second = loader::loader_table->GetAltBitmap(loader::state_id(groupIndex, index));
+			if (second)
+				visual.Bitmap.Bmp = second;
+			else
+				SecondBitmap = 0;
+		}
+		ListBitmap->push_back(visual.Bitmap);
+		auto visVec = reinterpret_cast<vector3*>(loader::query_float_attribute(groupIndex, index, 501));
+		VisualZArray[index] = visVec ? proj::z_distance(*visVec) : 0.0f;
+	}
+}
 
 static bool SmileyAltAvailable()
 {

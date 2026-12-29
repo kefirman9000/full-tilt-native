@@ -19,6 +19,7 @@
 #include "pb.h"
 #include "midi.h"
 #include "score.h"
+#include "TBall.h"
 #include "TBlocker.h"
 #include "TLight.h"
 #include "TLightGroup.h"
@@ -762,10 +763,10 @@ DK_TAG(TSound, tabc58wave)
 
 	int g_2270 = 0;
 
-	// 23:1eda - release the ball from the sink a component keeps in its MessageField (a pointer in the original);
-	// with g_2270 set, s_hole118 lets its ball go instead (its MessageField 2, FT1 code 67)
-	// TODO(23:1eda): this engine's MessageField is an int and cannot hold the sink; the callers' sinks are passed in
-	void ReleaseTo(TPinballComponent* sink, float time)
+	// 23:1eda - let the ball out of a sink: the sink's tag (component_tag: name, component at +4) gets FT1 65 (reset
+	// its timer) with `time`; with g_2270 set, s_hole118 lets its ball go instead (its MessageField 2, FT1 code 67).
+	// Callers: 23:8a62 / 8e98 (a_sink1, tag ds:25a4), 96bb / 9b99 (a_sink18, ds:27d8), 9ed1 (a_sink4, ds:25e0)
+	void ReleaseTo(component_tag_base& sink, float time)
 	{
 		if (g_2270)
 		{
@@ -773,8 +774,8 @@ DK_TAG(TSound, tabc58wave)
 			Send(s_hole118, MessageCode::Ft1HoleRelease, 0.0f);
 			return;
 		}
-		if (sink)
-			sink->Message(MessageCode::TSinkResetTimer, time);
+		if (auto component = sink.GetComponent())
+			component->Message(MessageCode::TSinkResetTimer, time);
 	}
 
 	// 23:21c5 - collect the jackpot (picture ds:21d0 when `show`); returns `time`
@@ -1597,7 +1598,7 @@ DK_TAG(TSound, tabc58wave)
 			else if (cmp == light_sweeps.GetComponent()) // 1038: the sweep is over, the quest starts
 			{
 				ResetTowerAndLetters();
-				ReleaseTo(a_sink1.GetComponent(), 0.0f);
+				ReleaseTo(a_sink1, 0.0f);
 				Send(mode_timer, MessageCode::Ft1BlockerTimer, 27.73f);
 				MissionEvent(FT1Event80, nullptr);
 			}
@@ -1619,7 +1620,7 @@ DK_TAG(TSound, tabc58wave)
 		else if (cmp == light_sweeps.GetComponent())
 		{
 			ResetTowerAndLetters();
-			ReleaseTo(a_sink1.GetComponent(), 0.0f);
+			ReleaseTo(a_sink1, 0.0f);
 			Send(mode_timer, MessageCode::Ft1BlockerTimer, seconds);
 			MissionEvent(FT1Event80, nullptr);
 		}
@@ -1820,7 +1821,7 @@ DK_TAG(TSound, tabc58wave)
 				Send(gate_window_light_group, MessageCode::TLightResetAndTurnOff, 0.0f);
 				Send(prison_window_light_group, MessageCode::TLightResetAndTurnOff, 0.0f);
 				Send(prison_window_light_group, FT1GroupRestartNotify, 0.2f);
-				ReleaseTo(a_sink18.GetComponent(), 0.0f);
+				ReleaseTo(a_sink18, 0.0f);
 				Send(mode_timer, MessageCode::Ft1BlockerTimer, 30.45f);
 				MissionEvent(FT1Event80, nullptr);
 			}
@@ -1898,7 +1899,7 @@ DK_TAG(TSound, tabc58wave)
 				ResetTowerAndLetters();
 				Send(v_lite14, MessageCode::TLightResetAndTurnOn, 0.0f);
 				Send(gargoyle_spot_light_group, FT1GroupAnimationBackward, 0.1f);
-				ReleaseTo(a_sink18.GetComponent(), 0.0f);
+				ReleaseTo(a_sink18, 0.0f);
 				Send(mode_timer, MessageCode::Ft1BlockerTimer, 30.65f);
 				MissionEvent(FT1Event80, nullptr);
 			}
@@ -1959,7 +1960,7 @@ DK_TAG(TSound, tabc58wave)
 			if (cmp == light_sweeps.GetComponent())
 			{
 				ResetTowerAndLetters();
-				ReleaseTo(a_sink4.GetComponent(), 0.0f);
+				ReleaseTo(a_sink4, 0.0f);
 				Send(mode_timer, MessageCode::Ft1BlockerTimer, 30.69f);
 				MissionEvent(FT1Event80, nullptr);
 			}
@@ -4151,11 +4152,10 @@ DK_TAG(TSound, tabc58wave)
 	// ---- 23:7afe: the keys ----
 	int g_352a = 0; // the cheat's last key
 	int g_352c = 0;  // which cheat
-	int g_01d0 = 0;    // TODO: the engine's flag at ds:0x1d0 (read by its loader, 3:05af), not identified
 
 	// A flipper key in the bonus count (state 11) hurries it; a key stops the quotes; then the cheats (no
-	// "hidden test" needed): 1MAX an extra ball, NMAX the quest running starts again, PB the flag at
-	// ds:0x1d0, QUOTE the quotes. Cheats mark the game (+0x52, CheatsUsed)
+	// "hidden test" needed): 1MAX an extra ball, NMAX the quest running starts again, PB the ball's
+	// second bitmap (ds:0x1d0, the smiley), QUOTE the quotes. Cheats mark the game (+0x52, CheatsUsed)
 	void FlipperKey()
 	{
 		if (Field(info_text_box) == 11 && g_2276)
@@ -4193,7 +4193,7 @@ DK_TAG(TSound, tabc58wave)
 		case 'B':
 			if (g_352a == 'P')
 			{
-				g_01d0 = 1 - g_01d0;
+				TBall::SecondBitmap = 1 - TBall::SecondBitmap; // ds:0x1d0, read when a ball is made (3:05af)
 				g_352a = 0;
 			}
 			break;
