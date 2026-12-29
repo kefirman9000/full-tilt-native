@@ -169,3 +169,15 @@ Messages to parts are FT1's + 2 below 1000 except where noted. Read from each cl
   is kept, its CollisionDisabledFlag (+0x8b) set, sound SoundIndex3, FT1 74; its field (a circle at the box's
   middle, radius = larger side / 1.8, 5:1442) throws the kept ball once (16:0a9a -> 3:076b throw_ball) along the
   kicker direction, angle ThrowBallAngleMult, speed Boost and ThrowBallMult / 100. This engine: TFt1Accelerator.
+
+## Player change and game over, part by part (2026-12-29)
+- FT1 cases from 1000 up (DRAGON.EXE): 1022 and 1026 in every part; also 1011 in drain, blocker, kickout, kickback,
+  hole, bar graph, magnet, timer, plunger; 1024 (game over) only in the flipper, demo, light group, component
+  group and timer.
+- 1022 beyond the per-player state: kickout (15:5cad) as its reset (a held ball goes, off if +0x6a); gate
+  (15:43ee) as 62 (off); hole (15:6934) as its reset; spinner (15:32dd) stops its timer; wall (15:1ed8) stops its
+  hit timer. Kickback, targets, light rollover, rollover, demo and text box: the per-player state only.
+- Full Tilt 2 uses the same numbers from 1000 up: its table sends 1022 with the next player to every part
+  (mad.exe 0x42192e). Its blocker (mad.exe 0x41c144: 1011, 1022, 1026) and magnet (Alien.exe 0x41d9f4: 77 on;
+  78, 1011, 1022, 1026 off) have no game over case either; its wall (mad.exe 0x41abb4) stops its timer on 1022.
+  The three FT2 translations had 1024 as PlayerChanged in their code maps (Ft2Code / ToFt2); now 1022 / 1024.

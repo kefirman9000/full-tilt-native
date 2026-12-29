@@ -18,10 +18,8 @@ int TFt1Magnet::Message(MessageCode code, float value)
 	case MessageCode::Ft1Activate: // FT1 75
 		ActiveFlag = 1;
 		break;
-	case MessageCode::GameOver: // not in Full Tilt 1 (15:602b); kept for Alien Daze's stun magnet
-		if (!pb::FT2FullScreen)
-			break;
-		[[fallthrough]];
+	// Full Tilt 1 15:602b; Full Tilt 2 (Alien.exe 0x41d9f4, its codes + 2: 77 on, 78 off) has the same cases.
+	// Neither has a game over case
 	case MessageCode::Ft1Deactivate: // FT1 76
 	case MessageCode::SetTiltLock:   // FT1 1011
 	case MessageCode::PlayerChanged: // FT1 1022: the base part's handling, then 76

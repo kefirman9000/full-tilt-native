@@ -68,7 +68,8 @@ int THole::Message(MessageCode code, float value)
 			BallCapturedSecondStage = true;
 		return 0;
 	}
-	if (code == MessageCode::Reset && BallCapturedFlag)
+	// Full Tilt 1 (15:6905): a player change (1022) does the same, after the per-player state
+	if ((code == MessageCode::Reset || (pb::Ft1Engine && code == MessageCode::PlayerChanged)) && BallCapturedFlag)
 	{
 		if (Timer)
 			timer::kill(Timer);

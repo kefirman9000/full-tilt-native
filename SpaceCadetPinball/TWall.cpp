@@ -1,5 +1,6 @@
 #include "pch.h"
 #include "TWall.h"
+#include "pb.h"
 
 
 #include "control.h"
@@ -14,7 +15,8 @@ TWall::TWall(TPinballTable* table, int groupIndex) : TCollisionComponent(table, 
 
 int TWall::Message(MessageCode code, float value)
 {
-	if (code == MessageCode::Reset && Timer)
+	// Full Tilt 1 (15:1ed8) and 2 (mad.exe 0x41abb4) do this on a player change (1022) too
+	if ((code == MessageCode::Reset || (pb::FT2Table && code == MessageCode::PlayerChanged)) && Timer)
 	{
 		timer::kill(Timer);
 		TimerExpired(Timer, this);

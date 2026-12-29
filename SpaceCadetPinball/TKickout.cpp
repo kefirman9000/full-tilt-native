@@ -117,6 +117,10 @@ int TKickout::Message(MessageCode code, float value)
 			Ball = nullptr;
 		}
 		break;
+	case MessageCode::PlayerChanged: // Full Tilt 1 1022 (15:5cad): as the reset, the per-player state aside
+		if (!pb::Ft1Engine)
+			break;
+		[[fallthrough]];
 	case MessageCode::Reset:
 		if (BallCaputeredFlag)
 		{

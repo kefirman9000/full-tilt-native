@@ -117,13 +117,10 @@ int TBlocker::Message(MessageCode code, float value)
 {
 	if (Ft1)
 	{
-		// 15:3d94: FT1 1011 SetTiltLock, 1022 PlayerChanged, 1026 Reset (FT1 has no game over case here; the Full
-		// Tilt 2 tables keep the GameOver this engine gave them)
-		if (code == MessageCode::GameOver && !pb::FT2FullScreen)
-			return 0;
+		// 15:3d94 (Full Tilt 2: mad.exe 0x41c144, the same cases): 1011 SetTiltLock, 1022 PlayerChanged, 1026 Reset;
+		// neither has a game over case
 		switch (code)
 		{
-		case MessageCode::GameOver:
 		case MessageCode::PlayerChanged:
 		case MessageCode::Reset:
 		case MessageCode::SetTiltLock:

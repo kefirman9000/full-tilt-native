@@ -1,5 +1,6 @@
 #include "pch.h"
 #include "TFlagSpinner.h"
+#include "pb.h"
 
 
 #include "control.h"
@@ -52,6 +53,12 @@ TFlagSpinner::TFlagSpinner(TPinballTable* table, int groupIndex) : TCollisionCom
 
 int TFlagSpinner::Message(MessageCode code, float value)
 {
+	// Full Tilt 1 (15:31ae): a player change (1022) stops the spin's timer, the picture stays
+	if (code == MessageCode::PlayerChanged && pb::Ft1Engine && Timer)
+	{
+		timer::kill(Timer);
+		Timer = 0;
+	}
 	if (code == MessageCode::Reset)
 	{
 		if (Timer)

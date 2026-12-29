@@ -144,3 +144,5 @@ Rules, function by function (rule table entries / functions in the module):
       the rules, with only the first of their line records
 - [x] Accelerators (1036) let the ball through and throw it; they were bouncing walls
 - [x] The drain: FT1 1011 only stops its timer; the ball saver sets the ball-in-drain flag (no tilt meanwhile)
+- [x] Player change (1022) per part checked against both engines: kickout, gate, hole, spinner, wall; the FT2
+      blocker and magnet have no game over case; FT2 code maps had 1022 / 1024 swapped

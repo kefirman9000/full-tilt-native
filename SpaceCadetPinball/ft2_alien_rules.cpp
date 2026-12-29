@@ -86,7 +86,8 @@ namespace
 		case 1018: return MessageCode::PlungerLaunchBall;
 		case 1019: return MessageCode::PlungerRelaunchBall;
 		case 1023: return MessageCode::SwitchToNextPlayer;
-		case 1024: return MessageCode::PlayerChanged;
+		case 1022: return MessageCode::PlayerChanged; // the table's player switch sends 1022 (mad.exe 0x42192e)
+		case 1024: return MessageCode::GameOver;
 		case 1026: return MessageCode::Reset;
 		default:
 			if (code < 30 || code >= 1000)
@@ -3010,7 +3011,8 @@ namespace
 		case MessageCode::PlungerStartFeedTimer: return 1017;
 		case MessageCode::PlungerLaunchBall: return 1018;
 		case MessageCode::PlungerRelaunchBall: return 1019;
-		case MessageCode::PlayerChanged: return 1024;
+		case MessageCode::PlayerChanged: return 1022;
+		case MessageCode::GameOver: return 1024;
 		case MessageCode::SwitchToNextPlayer: return 1023;
 		case MessageCode::Reset: return 1026;
 		default:

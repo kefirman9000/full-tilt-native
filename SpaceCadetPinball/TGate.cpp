@@ -24,6 +24,11 @@ int TGate::Message(MessageCode code, float value)
 {
 	switch (code)
 	{
+	case MessageCode::PlayerChanged:
+		// Full Tilt 1 (15:43c2): a player change (1022) does what 62 does, after the per-player state
+		if (!pb::Ft1Engine)
+			break;
+		[[fallthrough]];
 	case MessageCode::TGateDisable:
 		ActiveFlag = 0;
 		SpriteSet(-1);
