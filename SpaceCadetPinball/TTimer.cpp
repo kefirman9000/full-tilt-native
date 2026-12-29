@@ -25,7 +25,8 @@ int TTimer::Message(MessageCode code, float value)
 			timer::kill(Timer);
 		Timer = timer::set(value, this, TimerExpired);
 		break;
-	case MessageCode::SetTiltLock:
+	case MessageCode::SetTiltLock:   // Full Tilt 1 (16:0121): 1011, 1022, 1024 and 1026 stop the timer
+	case MessageCode::PlayerChanged:
 	case MessageCode::GameOver:
 	case MessageCode::Reset:
 		if (Timer)

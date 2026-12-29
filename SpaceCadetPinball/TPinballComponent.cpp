@@ -1,5 +1,11 @@
 #include "pch.h"
 #include "TPinballComponent.h"
+#include "pb.h"
+#include "TLight.h"
+#include "TPopupTarget.h"
+#include "TSink.h"
+#include "TBall.h"
+#include "TFlipper.h"
 
 #include "control.h"
 #include "loader.h"
@@ -101,10 +107,56 @@ TPinballComponent::~TPinballComponent()
 
 int TPinballComponent::Message(MessageCode code, float value)
 {
+	if (pb::Ft1Engine)
+	{
+		// 15:13ae: Reset / PlayerChanged as above (unless Ft1Message did it); the code is not stored in MessageField
+		if (!Ft1StateDone)
+			Ft1PlayerState(code, value);
+		return 0;
+	}
 	MessageField = static_cast<int>(code);
 	if (code == MessageCode::Reset)
 		MessageField = 0;
 	return 0;
+}
+
+void TPinballComponent::Ft1PlayerState(MessageCode code, float value)
+{
+	if (code != MessageCode::Reset && code != MessageCode::PlayerChanged)
+		return;
+	// Not in Full Tilt 1: the flippers (7:2282) and the ball (3:0817). TSink, TPopupTarget and TLight keep their own
+	// per-player copy (PlayerMessagefieldBackup / PlayerData), as the decomp has them
+	if (dynamic_cast<TFlipper*>(this) || dynamic_cast<TBall*>(this) || dynamic_cast<TSink*>(this) ||
+		dynamic_cast<TPopupTarget*>(this) || dynamic_cast<TLight*>(this))
+		return;
+	if (code == MessageCode::Reset) // 15:1313
+	{
+		MessageField = 0;
+		for (auto& field : Ft1PlayerMessageField)
+			field = 0;
+		return;
+	}
+	// 15:134c: the current player's value kept, the next player's (`value`) loaded
+	auto current = PinballTable ? PinballTable->CurrentPlayer : 0;
+	auto next = static_cast<int>(floor(value));
+	if (current >= 0 && current < 4)
+		Ft1PlayerMessageField[current] = MessageField;
+	if (next >= 0 && next < 4)
+		MessageField = Ft1PlayerMessageField[next];
+}
+
+int TPinballComponent::Ft1Message(TPinballComponent* component, MessageCode code, float value)
+{
+	// Reset / PlayerChanged to a part: the base part's handling first, as each Full Tilt 1 class does, then the part's
+	if (!component)
+		return 0;
+	if (!pb::Ft1Engine || (code != MessageCode::Reset && code != MessageCode::PlayerChanged))
+		return component->Message(code, value);
+	component->Ft1PlayerState(code, value);
+	component->Ft1StateDone = true;
+	auto result = component->Message(code, value);
+	component->Ft1StateDone = false;
+	return result;
 }
 
 void TPinballComponent::port_draw()

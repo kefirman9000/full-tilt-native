@@ -60,6 +60,9 @@ public:
 	static bool FT2Table;
 	// FT2 table drawn full screen (ALIEN/HERO/MAD); FT1 extra tables (PIRATES/DRAGON) use the Space Cadet layout
 	static bool FT2FullScreen;
+	// A Full Tilt 1 rules translation (Dragon's Keep, Skulduggery) is linked: parts follow Full Tilt 1's base component
+	// (MessageField kept per player, see TPinballComponent::Ft1PlayerState)
+	static bool Ft1Engine;
 	// Table chosen with --table NAME.DAT (empty = default Space Cadet search)
 	static std::string TableFile;
 	static void DetectFT2Layout(const std::string& datFilePath);

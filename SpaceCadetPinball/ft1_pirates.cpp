@@ -333,7 +333,7 @@ namespace
 	int Send(component_tag_base& tag, MessageCode code, float value)
 	{
 		auto comp = tag.GetComponent();
-		return comp ? comp->Message(code, value) : 0;
+		return TPinballComponent::Ft1Message(comp, code, value); // FT1 1026 / 1022: the base part first (15:13ae)
 	}
 
 	void Play(component_tag<TSound>& sound)
@@ -2048,7 +2048,7 @@ namespace
 						return;
 					}
 					t->Message(MessageCode::ClearTiltLock, 0.0f);    // FT1 1012
-					Send(drain, MessageCode::Reset, 0.0f);             // FT1 1011 to the drain
+					Send(drain, MessageCode::SetTiltLock, 0.0f);       // FT1 1011 to the drain: its timer stops
 					t->Message(MessageCode::SwitchToNextPlayer, 0.0f); // FT1 1023
 				}
 				Send(s_launcher1, MessageCode::PlungerStartFeedTimer, 0.96f); // FT1 1017
@@ -3159,8 +3159,10 @@ namespace
 			{
 				Display(ft1_strings::Get(3026), 2.0f, 0);
 				g_653e = 3;
-				// FT1 sends 1026 to the drain and sets table +0x5a: the ball is not lost. Here: the drain's timer stops
+				// FT1 sends 1026 to the drain and sets the table's ball-in-drain flag (+0x5a): the ball is not lost, and
+				// the table cannot be tilted until the ball is served again
 				Send(drain, MessageCode::Reset, 0.0f);
+				control::TableG->BallInDrainFlag = 1;
 				Rule_4448(MessageCode::ControlTimerExpired, caller);
 				return;
 			}

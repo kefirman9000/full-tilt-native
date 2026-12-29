@@ -24,8 +24,11 @@ idiom) and paired with this engine's handler of the same component:
 - Gates 62/63, kickout 64, sink 65 (reset timer).
 - To the rules: 61 blocker arrived (this engine: Ft1BlockerArrived), 67 ball captured, 68 released, 70 timer
   expired, 71 notify timer, 73 spinner loop, 74 collision, 75/76 multiplier, 77 "last hit moved on" (rules only).
-- Flipper [1, 2, 1009, 1010, 1011, 1022, 1024, 1026]: 1009 Resume, 1010 LooseFocus, 1011 SetTiltLock, 1022 GameOver,
-  1024 PlayerChanged (this engine 1020), 1026 Reset (1024).
+- Flipper [1, 2, 1009, 1010, 1011, 1022, 1024, 1026]: 1009 Resume, 1010 LooseFocus, 1011 SetTiltLock,
+  1022 PlayerChanged (this engine 1020), 1024 GameOver (1022), 1026 Reset (1024). Checked in the table: its player
+  switch (1023, 15:b50c) sends 1022 with the next player to every part; its 1024 case (15:b753) is the game over
+  (sound, info boxes 87 / 90 cleared, 3 s light show), as the decomp's GameOver. (Corrected 2026-12-29: this line
+  had 1022 and 1024 the other way round.)
 - Plunger: 1016 FeedBall, 1017 StartFeedTimer, 1018 LaunchBall, 1019 RelaunchBall.
 - Table (15:acbd): 1000-1005 input, 1008-1010, 1011 tilt, 1012, 1013, 1014 new game, 1020, 1022, 1023 player
   switch, 1024, 1026 reset.
@@ -145,3 +148,24 @@ Messages to parts are FT1's + 2 below 1000 except where noted. Read from each cl
 - The only writers are the cheats PB (DRAGON 23:7b7f) and GMAX (PIRATES 23:a11f): ds:0x1d0 = 1 - ds:0x1d0. So the
   smiley ball is a cheat, and it shows on balls made after it (TPinballTable::AddBall makes one when none is free).
   This engine: TBall::SecondBitmap / TBall::UseSecondBitmap.
+
+## Parts' base, per-player state, diverters, accelerators (2026-12-29)
+- Base component Message (15:13ae), called by every part class but the flippers (7:2282) and the ball (3:0817):
+  1026 Reset clears MessageField and four per-player copies at +0x14 (15:1313); 1022 PlayerChanged keeps
+  MessageField for the current player and loads the next player's (15:134c). The code is never stored in
+  MessageField (the decomp's XP base does that). This engine: TPinballComponent::Ft1PlayerState / Ft1Message, on
+  while a Full Tilt 1 translation is linked (pb::Ft1Engine); TSink, TPopupTarget and TLight keep their own copies.
+- Object types (table constructor switch 15:c630, jump table cs:d275, types 1000-1043): 1029 is the kickout class,
+  1034 the plunger class; 1035 16:02fa, 1036 16:07bf, 1043 16:0d6e; 1038 is made once per table (10:3324).
+- Case lists read from the part handlers: blocker 15:3d94 (55-60, 69, 1011, 1022, 1026), magnet 15:602b (75, 76,
+  1011, 1022, 1026), light sweeps 10:3979 (27, 1011, 1022, 1026), timer 16:0121 (69, 72, 1011, 1022, 1024, 1026),
+  drain 15:9462 (1011 stops its timer; 1026 also clears the table's ball-in-drain flag +0x5a; 1022 base only).
+- Diverter 1043 (16:0d6e): a one-way wall switched by the rules: 55 / 62 / 76 off, 56 / 63 / 75 on, 1022 its on/off
+  per player (+0x74), 1026 off for all. Lines from the visual's 2 points or attribute 604 records
+  [2, x1, y1, x2, y2, -]; each record p1->p2 a wall, p2->p1 the open way (16:0b30, as TOneway). Crossing the open
+  way: hard-hit sound, FT1 74 to the rules, second picture for attribute 407 s (0.1). Sounds +0x68 / +0x6a are
+  never set by the constructor. This engine: TFT2Diverter (ft2_parts.cpp).
+- Accelerator 1036 (16:07bf): walls from attribute 600 the ball passes through (16:0951); unless tilted the ball
+  is kept, its CollisionDisabledFlag (+0x8b) set, sound SoundIndex3, FT1 74; its field (a circle at the box's
+  middle, radius = larger side / 1.8, 5:1442) throws the kept ball once (16:0a9a -> 3:076b throw_ball) along the
+  kicker direction, angle ThrowBallAngleMult, speed Boost and ThrowBallMult / 100. This engine: TFt1Accelerator.

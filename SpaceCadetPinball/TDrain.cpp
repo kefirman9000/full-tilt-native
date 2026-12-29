@@ -1,6 +1,7 @@
 #include "pch.h"
 #include "rumble.h"
 #include "TDrain.h"
+#include "pb.h"
 
 
 #include "control.h"
@@ -17,6 +18,17 @@ TDrain::TDrain(TPinballTable* table, int groupIndex) : TCollisionComponent(table
 
 int TDrain::Message(MessageCode code, float value)
 {
+	// Full Tilt 1 (15:9462): 1011 SetTiltLock stops the drain's timer only; 1026 Reset also clears the table's
+	// ball-in-drain flag (+0x5a); 1022 PlayerChanged has the base part's handling only (TPinballComponent::Ft1Message)
+	if (pb::Ft1Engine && code == MessageCode::SetTiltLock)
+	{
+		if (Timer)
+		{
+			timer::kill(Timer);
+			Timer = 0;
+		}
+		return 0;
+	}
 	if (code == MessageCode::Reset)
 	{
 		if (Timer)

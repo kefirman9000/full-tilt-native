@@ -8,7 +8,7 @@
 - [x] Hero: plunger shot goes up the wire ramp and comes back down: only a too-soft launch does that now (it rolls
       back to the plunger, as on the original); a short pull is the skill shot, a harder one plays normally
 - [x] Dragon's Keep launches; Skulduggery loads and plays (launcher 1034 as plunger, blocker a_blocf raised)
-- [ ] Unknown FT engine object types: 1034-1038, 1042-1045 (skipped today)
+- [x] Unknown FT engine object types: 1034-1038, 1042-1045 (all handled; FT1's 1036 / 1043 translated 2026-12-29)
 - [ ] Table picker in the game (menu), instead of launch scripts
 - [x] GitHub Actions release build (MSVC) + in-app updater (asks before updating) + log files
 
@@ -135,3 +135,12 @@ Rules, function by function (rule table entries / functions in the module):
       Message 88 (18:0f52) redraws the box. The engine flag ds:0x1d0 the PB / GMAX cheat toggles is the ball's
       second bitmap (the smiley), read by the ball constructor 3:05af (TBall::SecondBitmap, see ft1_engine.md)
 - [x] Dragon's Keep 23:1eda takes the sink's component tag (ds:25a4 a_sink1, 27d8 a_sink18, 25e0 a_sink4)
+
+## 2026-12-29: Full Tilt 1 engine parts checked against the exes
+- [x] FT1 1022 is PlayerChanged, 1024 GameOver (ft1_engine.md had them swapped): blocker, magnet, light sweeps,
+      timer and Dragon's Keep's table handler (23:1fa4 case 1024: lights 40, 113-115 off at game over) fixed
+- [x] Parts keep their MessageField per player on Dragon's Keep and Skulduggery (FT1 base 15:13ae)
+- [x] Dragon's Keep's diverters (1043) are one-way walls the rules switch; they were two-way walls that ignored
+      the rules, with only the first of their line records
+- [x] Accelerators (1036) let the ball through and throw it; they were bouncing walls
+- [x] The drain: FT1 1011 only stops its timer; the ball saver sets the ball-in-drain flag (no tilt meanwhile)

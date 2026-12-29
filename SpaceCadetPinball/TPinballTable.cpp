@@ -199,8 +199,11 @@ TPinballTable::TPinballTable(): TPinballComponent(nullptr, -1, false)
 					new TFT2RampExit(this, groupIndex);
 				break;
 			case 1036:
-				if (pb::FT2Table)
-					new TWall(this, groupIndex); // accelerator: a wall with a kick
+				// accelerator: Full Tilt 1's own class (16:07bf); the Full Tilt 2 tables keep a wall with a kick
+				if (pb::FT2Table && !pb::FT2FullScreen)
+					new TFt1Accelerator(this, groupIndex);
+				else if (pb::FT2Table)
+					new TWall(this, groupIndex);
 				break;
 			case 1038:
 				if (pb::FT2Table && !pb::FT2FullScreen)
@@ -648,7 +651,8 @@ int TPinballTable::Message(MessageCode code, float value)
 
 			for (auto component : ComponentList)
 			{
-				component->Message(MessageCode::PlayerChanged, static_cast<float>(nextPlayer));
+				// Full Tilt 1 (15:b50c): FT1 1022 to every part, which keeps its MessageField per player first
+				TPinballComponent::Ft1Message(component, MessageCode::PlayerChanged, static_cast<float>(nextPlayer));
 			}
 
 			const char* textboxText = nullptr;
@@ -700,7 +704,7 @@ int TPinballTable::Message(MessageCode code, float value)
 	case MessageCode::Reset:
 		for (auto component : ComponentList)
 		{
-			component->Message(MessageCode::Reset, 0);
+			TPinballComponent::Ft1Message(component, MessageCode::Reset, 0);
 		}
 		if (ReplayTimer)
 			timer::kill(ReplayTimer);

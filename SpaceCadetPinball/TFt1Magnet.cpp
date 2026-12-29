@@ -1,4 +1,5 @@
 #include "pch.h"
+#include "pb.h"
 #include "TFt1Magnet.h"
 
 #include "control.h"
@@ -17,10 +18,14 @@ int TFt1Magnet::Message(MessageCode code, float value)
 	case MessageCode::Ft1Activate: // FT1 75
 		ActiveFlag = 1;
 		break;
+	case MessageCode::GameOver: // not in Full Tilt 1 (15:602b); kept for Alien Daze's stun magnet
+		if (!pb::FT2FullScreen)
+			break;
+		[[fallthrough]];
 	case MessageCode::Ft1Deactivate: // FT1 76
-	case MessageCode::SetTiltLock:
-	case MessageCode::GameOver:
-	case MessageCode::Reset:
+	case MessageCode::SetTiltLock:   // FT1 1011
+	case MessageCode::PlayerChanged: // FT1 1022: the base part's handling, then 76
+	case MessageCode::Reset:         // FT1 1026
 		if (Timer)
 			timer::kill(Timer);
 		Timer = 0;

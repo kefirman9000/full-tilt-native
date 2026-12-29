@@ -156,6 +156,14 @@ public:
 	TPinballComponent(TPinballTable* table, int groupIndex, bool loadVisuals);
 	virtual ~TPinballComponent();
 	virtual int Message(MessageCode code, float value);
+	// Full Tilt 1's base component (15:13ae; every part class but the flippers and the ball calls it): MessageField
+	// kept per player at +0x14, saved / loaded on 1022 PlayerChanged (15:134c), cleared with the copies on 1026 Reset
+	// (15:1313). Done before the part's own handling, once (Ft1Message sends the message and marks it done for the
+	// base Message); only while pb::Ft1Engine
+	void Ft1PlayerState(MessageCode code, float value);
+	static int Ft1Message(TPinballComponent* component, MessageCode code, float value);
+	int Ft1PlayerMessageField[4]{};
+	bool Ft1StateDone = false;
 	virtual void port_draw();
 	int get_scoring(unsigned int index) const;
 	virtual vector2 get_coordinates();

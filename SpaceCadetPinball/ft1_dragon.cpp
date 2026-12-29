@@ -282,7 +282,7 @@ DK_TAG(TSound, tabc58wave)
 	int Send(component_tag_base& tag, MessageCode code, float value)
 	{
 		auto comp = tag.GetComponent();
-		return comp ? comp->Message(code, value) : 0;
+		return TPinballComponent::Ft1Message(comp, code, value); // FT1 1026 / 1022: the base part first (15:13ae)
 	}
 
 	void Play(component_tag<TSound>& sound)
@@ -891,7 +891,8 @@ DK_TAG(TSound, tabc58wave)
 	}
 
 	// 23:1fa4 - the table's own messages (control::table_control_handler). FT1 1015 (load the music) is done by this
-	// engine; FT1 1024 is this engine's PlayerChanged
+	// engine; FT1 1024 is this engine's GameOver (the table's 1024 case, 15:b753, plays the game over sound and
+	// clears the info boxes), so the lights 40 and 113-115 go out when the game ends
 	void TableControl(MessageCode code)
 	{
 		switch (code)
@@ -901,7 +902,7 @@ DK_TAG(TSound, tabc58wave)
 			ResetArmor();
 			SetActive(a_kick1, false);
 			break;
-		case MessageCode::PlayerChanged:
+		case MessageCode::GameOver: // FT1 1024
 			g_5fe0 = 0;
 			Send(v_lite40, MessageCode::TLightResetAndTurnOff, 0.0f);
 			SetActive(v_lite113, false);
@@ -1081,8 +1082,10 @@ DK_TAG(TSound, tabc58wave)
 			if (LightOn(v_lite40))
 			{
 				g_3528 = 3;
-				// FT1 sends 1011 to the drain and sets table +0x5a: the ball is not lost. Here: the drain's timer stops
-				Send(drain, MessageCode::Reset, 0.0f);
+				// 23:28dd: the drain's timer stops (FT1 1011) and the table's ball-in-drain flag (+0x5a) is set: the ball
+				// is not lost, and the table cannot be tilted until the ball is served again
+				Send(drain, MessageCode::SetTiltLock, 0.0f);
+				t->BallInDrainFlag = 1;
 				DrainRule(MessageCode::ControlTimerExpired, caller);
 				return;
 			}
@@ -2699,7 +2702,7 @@ DK_TAG(TSound, tabc58wave)
 						return;
 					}
 					t->Message(MessageCode::ClearTiltLock, 0.0f);    // FT1 1012
-					Send(drain, MessageCode::Reset, 0.0f);             // FT1 1011 to the drain
+					Send(drain, MessageCode::SetTiltLock, 0.0f);       // FT1 1011 to the drain: its timer stops
 					t->Message(MessageCode::SwitchToNextPlayer, 0.0f); // FT1 1023
 				}
 				Send(s_plunger1, MessageCode::PlungerStartFeedTimer, 0.96f); // FT1 1017

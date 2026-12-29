@@ -46,6 +46,7 @@ float pb::IdleTimerMs = 0;
 float pb::LastUpdateSec = 0;
 bool pb::FT2Table = false;
 bool pb::FT2FullScreen = false;
+bool pb::Ft1Engine = false;
 std::string pb::TableFile;
 bool pb::DevDebug = getenv("FT2_DEBUG") != nullptr, pb::DevNoZ = getenv("FT2_NOZ") != nullptr,
      pb::DevFT2Drag02 = getenv("FT2_DRAG02") != nullptr;

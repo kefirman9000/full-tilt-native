@@ -53,9 +53,9 @@ int TLightSweeps::Message(MessageCode code, float value)
 {
 	switch (code)
 	{
-	case MessageCode::Reset:
-	case MessageCode::SetTiltLock:
-	case MessageCode::GameOver:
+	case MessageCode::Reset:         // FT1 1026 (10:3979)
+	case MessageCode::SetTiltLock:   // FT1 1011
+	case MessageCode::PlayerChanged: // FT1 1022
 		Stop();
 		break;
 	case MessageCode::Ft1LightSweepStart:
