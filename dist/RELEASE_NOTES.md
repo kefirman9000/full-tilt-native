@@ -6,6 +6,14 @@
 
 **Game data is not included.** Copy your original game folders into `Put game files here` and start `FullTiltPinball.exe`: tables are found and sorted automatically.
 
+**New in 0.16.0: The Addams Family (Bally, 1992)**
+- A new table with its real rules: the engine runs the machine's own program, with its dot matrix display, music and
+  speech, mansion rooms, three-ball multiball, the bookcase, Thing's hand and The Power's magnets. One to four players.
+  `vpx/build_addams.py` makes the table from your copy of the Visual Pinball X table (v2.3.2) and the ROM set
+  `taf_l7.zip`; neither is included.
+- Options > Graphics > 1995 Look, for the converted tables (New York too): 256 colors, dithered, as the Full Tilt tables
+  were drawn, if you like also in their 640 x 480 pixels.
+
 **New in 0.15.4: New York's sound**
 - The ball can be heard rolling, louder the faster it goes, and hitting the flippers' rubber; soft touches of walls and
   rubbers are quiet and hard ones loud, as in the original table. Needs a new conversion of the table.

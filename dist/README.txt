@@ -23,6 +23,8 @@ TABLES IT KNOWS
   Full Tilt! Pinball:  Space Cadet (full original rules), Dragon's Keep and Skulduggery (playable, simple rules)
   New York (Gottlieb 1976): converted from its Visual Pinball X table with vpx/build_newyork.py (see vpx/README.md
                        in the source); drop the converted folder in like the others.
+  The Addams Family (Bally 1992): converted from its Visual Pinball X table and the machine's ROM set (taf_l7.zip)
+                       with vpx/build_addams.py; drop the converted folder in, the two .rom files with it.
   Windows XP 3D Pinball (PINBALL.DAT) works too. Other table files show up as "Untested".
   Addiction Pinball (Worms, World Rally Fever): drop its folder in too. The tables are stored and shown, but can't
   be played until their own engine is added.

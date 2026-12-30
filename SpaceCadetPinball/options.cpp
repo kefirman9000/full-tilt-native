@@ -164,6 +164,7 @@ optionsStruct options::Options
 	{"Side Score Panel", true},
 	{"Enhanced Rules", true},
 	{"Ball Save", 8},
+	{"1995 Look", 0},
 	{"Glow", 1},
 	{"Brightness", 0},
 	{"Vignette", true},

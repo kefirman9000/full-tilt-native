@@ -3,7 +3,7 @@
 Full Tilt! Pinball (Full Tilt 1 and 2) tables running natively on modern Windows: one launcher, one engine, no original exes.
 
 Goal: run the **Full Tilt! 2 Pinball** tables (Alien Daze, Captain Hero, Mad Scientist) and Full Tilt 1's tables as one modern, native program,
-built from readable source. No original table `.exe` is run or patched; the game reads only the
+built from readable source. No original table `.exe` is run or patched (The Addams Family runs its machine's own ROM, which you supply); the game reads only the
 table data files (`ALIEN.DAT`, `HERO.DAT`, `MAD.DAT`).
 
 Based on the [SpaceCadetPinball decompilation](https://github.com/k4zmu2a/SpaceCadetPinball) by

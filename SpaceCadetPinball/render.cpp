@@ -6,6 +6,7 @@
 
 #include "fullscrn.h"
 #include "GroupData.h"
+#include "old_look.h"
 #include "options.h"
 #include "pb.h"
 #include "score.h"
@@ -1165,6 +1166,8 @@ static const ColorRgba* MakeSeeThrough(gdrv_bitmap8* screen, const ColorRgba* fr
 void render::PresentVScreen()
 {
 	auto frame = ApplyBallShadows(vscreen);
+	if (old_look::On())
+		frame = old_look::Apply(frame, vscreen->Width, vscreen->Height, frame == vscreen->BmpBufPtr1 ? vscreen->Stride : vscreen->Width);
 	auto seeThrough = options::Options.TransparentTable.V;
 	if (seeThrough)
 	{

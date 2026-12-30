@@ -10,6 +10,7 @@
 #include "TBall.h"
 #include "timer.h"
 #include "TPinballTable.h"
+#include "vpx_rules.h"
 
 TPlunger::TPlunger(TPinballTable* table, int groupIndex) : TCollisionComponent(table, groupIndex, true)
 {
@@ -167,6 +168,9 @@ int TPlunger::Message(MessageCode code, float value)
 		code != MessageCode::PlungerFeedBall)
 		fprintf(stderr, "FT2DBG plunger msg %d boost %.1f started %d counter %d balls %d\n", static_cast<int>(code), Boost,
 		        PullbackStartedFlag, SomeCounter, PinballTable->MultiballCount);
+	if (vpx_rules::OwnBalls() && (code == MessageCode::PlungerFeedBall || code == MessageCode::PlungerStartFeedTimer ||
+		code == MessageCode::PlungerRelaunchBall))
+		return 0; // the machine's own program serves the balls
 	switch (code)
 	{
 	case MessageCode::PlungerInputPressed:

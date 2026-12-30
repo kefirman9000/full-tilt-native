@@ -1,6 +1,7 @@
 #include "pch.h"
 #include "vpx_rules.h"
 
+#include "addams.h"
 #include "ft_log.h"
 #include "loader.h"
 #include "newyork.h"
@@ -18,7 +19,9 @@ namespace
 	// One line for each table with rules
 	const vpx_rules::Rules Known[] = {
 		{"New York (Gottlieb 1976)", newyork::Link, newyork::Clear, newyork::Handle, newyork::TableHandler,
-		 newyork::Nudged, newyork::Recording, newyork::Loudness},
+		 newyork::Nudged, newyork::Recording, newyork::Loudness, nullptr, nullptr, false},
+		{"The Addams Family (Bally 1992)", addams::Link, addams::Clear, addams::Handle, addams::TableHandler,
+		 addams::Nudged, nullptr, addams::Loudness, addams::Frame, addams::Input, true},
 	};
 
 	const vpx_rules::Rules* Active = nullptr;
@@ -94,6 +97,16 @@ bool vpx_rules::TableHandler(MessageCode code)
 	return Active && Active->TableHandler(code);
 }
 
+bool vpx_rules::Input(MessageCode code)
+{
+	return Active && Active->Input && Active->Input(code);
+}
+
+bool vpx_rules::OwnBalls()
+{
+	return Active && Active->OwnBalls;
+}
+
 bool vpx_rules::CountsTilt()
 {
 	return Active && Active->Nudged;
@@ -130,8 +143,10 @@ float vpx_rules::Loudness(int soundIndex, TPinballComponent* source)
 	return Active && Active->Loudness ? Active->Loudness(soundIndex, source) : 1.0f;
 }
 
-void vpx_rules::Frame() // RollingUpdate, VolPlayfieldRoll
+void vpx_rules::Frame(float seconds) // RollingUpdate, VolPlayfieldRoll
 {
+	if (Active && Active->Frame && pb::MainTable)
+		Active->Frame(seconds);
 	if (!RollSound || !pb::MainTable)
 		return;
 	float fastest = 0;

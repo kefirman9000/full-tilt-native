@@ -136,6 +136,16 @@ namespace
 			false
 		},
 		{
+			"ADDAMS.DAT", "The Addams Family",
+			"The Addams Family (Bally, 1992), run by the machine's own program: one to four players, three balls each. "
+			"The yellow light on the electric chair gives the lit mansion room; the jet bumpers change the room and the "
+			"right flipper lane lights the chair again. Shots at the bookcase spell G-R-E-E-D and open it: lock three "
+			"balls in the vault or the swamp for multiball, then shoot the train wreck for the jackpot and the left ramp "
+			"for the super jackpot. A good plunger shot lands in Thing's hole. Beware of The Power's magnets. Two quick "
+			"nudges touch the tilt bob; the machine warns before it tilts.",
+			false
+		},
+		{
 			"CADET.DAT", "Space Cadet",
 			"Space Cadet plays with its full original rules: complete missions to rise in rank from Cadet to "
 			"Fleet Admiral. The launch ramp, hyperspace, wormholes, fuel lights, gravity well and black hole play "

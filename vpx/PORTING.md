@@ -1,7 +1,8 @@
 # Porting a Visual Pinball X table: the rules
 
 New York (Gottlieb 1976) is the worked example. Everything here was learned from it, the mistakes included.
-Only New York has been ported so far: expect the shared code to need changes for the next table, and add to this file.
+The Addams Family (Bally 1992) is the example of a table whose rules are in a ROM. Expect the shared code to need changes
+for the next table, and add to this file.
 
 ## Rules that are not negotiable
 1. **Translate, never invent.** The rules come from the table's script, routine by routine; name the script's routine in
@@ -13,6 +14,20 @@ Only New York has been ported so far: expect the shared code to need changes for
 4. **No other table may change.** Engine changes for these tables stand behind `pb::VpxTable`; changes for one table's
    rules live in its own file.
 5. **Look at the picture and play it.** "The self-test passes" is not "it works": see "Traps" below.
+
+## Tables that run a ROM
+The user must have the ROM set. Then the rules are not translated, the machine's program runs (`wpc.h`), and the work is
+its playfield (`addams.cpp`). This board fits Williams / Bally WPC machines of 1991-93 with a dot matrix, Fliptronics and
+pre-DCS sound; others need another board. Learned the hard way:
+- **Get the program running on its own first**, in a small test without the engine; it is quick to try things there.
+- **Optos are the trap.** A beam's switch is closed while no ball breaks it. The machine's switch test shows raw levels
+  and does not tell. Try both: a motor that stops when its end switch *opens* has it the wrong way round. While it was,
+  Thing's hand stayed in its box and nothing else looked wrong.
+- **Motors stop at once** when their coil goes off (`CoilNow`); pulsed coils count as held for 40 ms (`Coil`).
+- **It wants a machine that works**: with a motor or a ball missing it will not start a game.
+- **The first start restores factory settings** and wants a second one; its memory must be kept.
+- **A set with one sound chip can be complete.** Run the sound program and see which banks it asks for.
+- Score, ball and player: save the memory at each stage of a game and compare.
 
 ## The steps
 1. `python3 vpx/inspect_table.py TABLE.vpx OUT` : the script, the parts with their events, timers, sounds, cabinet parts.
@@ -77,7 +92,7 @@ Parts: 1000 wall, 1001 plunger, 1002 lamp, 1003 / 1004 flippers, 1005 bumper, 10
 - [ ] New York again (and any other converted table) after a change to the shared files.
 
 ## Not done yet, for whoever needs it first
-Ramps the ball climbs, multiball, spinners, standing targets, slingshots with an arm, DMD displays, more than one level
-of playfield. The engine has parts for most of these from its other tables; a converted table
+Spinners, slingshots with an arm, more than one level of playfield (ramps are ways in `addams.cpp`, on which the ball is
+led; multiball, standing targets, magnets and the dot matrix display are there too). The engine has parts for most of these from its other tables; a converted table
 has not used them. `newyork.cpp`'s score motor, chimes, lamp map and reels would suit other electromechanical tables:
 move them to a shared file when the second one needs them.

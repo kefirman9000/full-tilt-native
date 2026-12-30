@@ -733,6 +733,14 @@ void winmain::RenderUi()
 					Options.SmoothFlippers ^= true;
 				if (ImGui::MenuItem("Scanlines (CRT look)", nullptr, Options.Scanlines))
 					Options.Scanlines ^= true;
+				if (pb::VpxTable && ImGui::BeginMenu("1995 Look"))
+				{
+					static const char* const looks[] = {"Off", "256 Colors, Dithered", "256 Colors, Dithered, 640 x 480 Pixels"};
+					for (int i = 0; i < 3; i++)
+						if (ImGui::MenuItem(looks[i], nullptr, Options.OldLook.V == i))
+							Options.OldLook.V = i;
+					ImGui::EndMenu();
+				}
 				if (ImGui::BeginMenu("Glow (lights bloom)"))
 				{
 					const char* names[] = {"Off", "Soft", "Strong"};

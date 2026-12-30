@@ -23,12 +23,18 @@ namespace vpx_rules
 		void (*Nudged)();                                            // each nudge; the rules count the tilt. May be null
 		int (*Recording)(int soundIndex, TPinballComponent* source); // chooses a recording itself, or -1. May be null
 		float (*Loudness)(int soundIndex, TPinballComponent* source); // 0..1, by the ball's speed. May be null
+		// For a machine whose own program runs the table (wpc.h); all null / false for the others
+		void (*Frame)(float seconds);                                // every update of the engine
+		bool (*Input)(MessageCode code);                             // flipper buttons; true: dealt with
+		bool OwnBalls;                                               // the rules serve the balls, not the engine
 	};
 
 	bool Link(TPinballTable* table);
 	void Clear();
 	bool Handle(MessageCode code, TPinballComponent* cmp);
 	bool TableHandler(MessageCode code);
+	bool Input(MessageCode code);
+	bool OwnBalls();
 	bool CountsTilt(); // the rules count the nudges, in place of the engine's timing
 	void Nudged();
 	// One of a sound's recordings (snd_NAME, snd_NAME_2, snd_NAME_3 ...) at random, as Visual Pinball scripts pick them
@@ -37,7 +43,7 @@ namespace vpx_rules
 	float Loudness(int soundIndex, TPinballComponent* source);
 	// The two sounds the engine has no place for, as most scripts play them (Fleep's sound package): snd_roll, the ball
 	// rolling, and snd_fliphit, the ball against a flipper's rubber. Tables without these sounds stay silent there
-	void Frame();
+	void Frame(float seconds);
 	void FlipperHit(TBall* ball, float speed);
 	constexpr float VpSpeed = 0.012f * 100.0f; // the engine's speed for one Visual Pinball unit per 10 ms
 }

@@ -70,6 +70,18 @@ set(SOURCE_FILES
         SpaceCadetPinball/ft1_pirates.h
         SpaceCadetPinball/newyork.cpp
         SpaceCadetPinball/newyork.h
+        SpaceCadetPinball/addams.cpp
+        SpaceCadetPinball/addams.h
+        SpaceCadetPinball/m6809.cpp
+        SpaceCadetPinball/m6809.h
+        SpaceCadetPinball/wpc.cpp
+        SpaceCadetPinball/wpc.h
+        SpaceCadetPinball/wpc_sound.cpp
+        SpaceCadetPinball/wpc_sound.h
+        SpaceCadetPinball/ym2151.cpp
+        SpaceCadetPinball/ym2151.h
+        SpaceCadetPinball/old_look.cpp
+        SpaceCadetPinball/old_look.h
         SpaceCadetPinball/vpx_rules.cpp
         SpaceCadetPinball/vpx_rules.h
         SpaceCadetPinball/ft1_control.h

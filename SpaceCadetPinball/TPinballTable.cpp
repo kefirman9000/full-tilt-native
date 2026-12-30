@@ -52,6 +52,7 @@
 #include "TFlipper.h"
 #include "TDrain.h"
 #include "translations.h"
+#include "vpx_rules.h"
 
 int TPinballTable::score_multipliers[5] = {1, 2, 3, 5, 10};
 
@@ -456,6 +457,8 @@ int TPinballTable::Message(MessageCode code, float value)
 {
 	const char* rc_text;
 
+	if (vpx_rules::Input(code))
+		return 0;
 	switch (code)
 	{
 	case MessageCode::LeftFlipperInputPressed:

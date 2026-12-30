@@ -306,7 +306,7 @@ namespace
 			key = key.substr(slash + 1);
 		const char* names[][2] = {{"HERO.DAT", "CAPTAIN HERO"}, {"ALIEN.DAT", "ALIEN DAZE"}, {"MAD.DAT", "MAD SCIENTIST"},
 		                          {"CADET.DAT", "SPACE CADET"}, {"DRAGON.DAT", "DRAGON'S KEEP"},
-		                          {"PIRATES.DAT", "SKULDUGGERY"}, {"NEWYORK.DAT", "NEW YORK"}};
+		                          {"PIRATES.DAT", "SKULDUGGERY"}, {"NEWYORK.DAT", "NEW YORK"}, {"ADDAMS.DAT", "THE ADDAMS FAMILY"}};
 		for (auto& name : names)
 			if (key == name[0])
 				return name[1];
