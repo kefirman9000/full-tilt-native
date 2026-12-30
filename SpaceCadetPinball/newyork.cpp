@@ -136,7 +136,11 @@ namespace
 
 	void ShowReel(int player, int k)
 	{
-		Picture("Reel" + std::to_string(player + 1) + "_" + std::to_string(k), Reels[player][k].Position);
+		auto name = "Reel" + std::to_string(player + 1) + "_" + std::to_string(k);
+		auto part = Parts.find(name);
+		// tables converted before 0.15.1 have the ten digits only
+		bool whole = part != Parts.end() && part->second->ListBitmap && part->second->ListBitmap->size() < 40;
+		Picture(name, whole ? Reels[player][k].Position / 4 : Reels[player][k].Position);
 	}
 
 	void TurnReels(int, void*) // a quarter of a digit at a time
