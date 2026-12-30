@@ -47,6 +47,7 @@ float pb::LastUpdateSec = 0;
 bool pb::FT2Table = false;
 bool pb::FT2FullScreen = false;
 bool pb::Ft1Engine = false;
+bool pb::NewYorkTable = false;
 std::string pb::TableFile;
 bool pb::DevDebug = getenv("FT2_DEBUG") != nullptr, pb::DevNoZ = getenv("FT2_NOZ") != nullptr,
      pb::DevFT2Drag02 = getenv("FT2_DRAG02") != nullptr;
@@ -183,6 +184,15 @@ void pb::DetectFT2Layout(const std::string& datFilePath)
 			r.TableHeight = r.ScreenHeight;
 		}
 	}
+	NewYorkTable = data.compare(21, 24, "New York (Gottlieb 1976)") == 0;
+	if (NewYorkTable)
+	{
+		fullscrn::resolution_array[0] = {640, 480, 640, 480, 501};
+		fullscrn::resolution_array[1] = {1024, 768, 1024, 768, 502};
+		fullscrn::resolution_array[2] = {1440, 1080, 1440, 1080, 503};
+		printf("Table layout: New York (whole picture)\n");
+		return;
+	}
 	printf("Table layout: %s\n", FT2FullScreen ? "Full Tilt 2 (full screen)" : "Space Cadet (table + side panel)");
 }
 
@@ -202,7 +212,7 @@ void pb::SelectDatFile(const std::vector<const char*>& dataSearchPaths)
 	// Table from --table (set by winmain); FT2_DAT environment variable still works for development
 	const char* ft2Dat = !TableFile.empty() ? TableFile.c_str() : getenv("FT2_DAT");
 	FT2Table = ft2Dat && *ft2Dat;
-	FT2FullScreen = false;
+	FT2FullScreen = NewYorkTable = false;
 	if (FT2Table)
 		datFileNames[0] = ft2Dat;
 

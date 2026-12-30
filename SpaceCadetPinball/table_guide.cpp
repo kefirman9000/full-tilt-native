@@ -127,6 +127,15 @@ namespace
 			true
 		},
 		{
+			"NEWYORK.DAT", "New York",
+			"New York (Gottlieb, 1976), a two-player add-a-ball machine, five balls each. Roll over A, B, C, D and E to "
+			"light the stars; lit stars, outlanes and drop targets score 500 and add 1,000 to the end-of-ball bonus. "
+			"With all five letters the centre hole sometimes lights for an extra ball, with all eight targets down for "
+			"double bonus (scored on the spot), and with both for the special. The bonus is doubled on the last ball. "
+			"52,000 and 70,000 points each give another ball. A tilt costs the ball, not the game.",
+			false
+		},
+		{
 			"CADET.DAT", "Space Cadet",
 			"Space Cadet plays with its full original rules: complete missions to rise in rank from Cadet to "
 			"Fleet Admiral. The launch ramp, hyperspace, wormholes, fuel lights, gravity well and black hole play "

@@ -877,7 +877,13 @@ static void DrawVignette(const SDL_Rect& dst)
 			return a << 24;
 		});
 	if (VignetteTexture)
-		SDL_RenderCopy(winmain::Renderer, VignetteTexture, nullptr, &dst);
+	{
+		// New York's picture holds the backglass right of the table: darken the table's edges only
+		auto area = dst;
+		if (pb::NewYorkTable)
+			area.w = dst.w * 897 / 1440;
+		SDL_RenderCopy(winmain::Renderer, VignetteTexture, nullptr, &area);
+	}
 }
 
 // ---------------------------------------------------------------------------------------------------------------

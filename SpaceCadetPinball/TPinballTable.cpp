@@ -232,6 +232,11 @@ TPinballTable::TPinballTable(): TPinballComponent(nullptr, -1, false)
 				else if (pb::FT2Table)
 					TFT2Animation::AddFrameObject(this, groupIndex);
 				break;
+			case 1050:
+				// New York's score reels and backglass lamps: pictures its rules switch (newyork.cpp)
+				if (pb::NewYorkTable)
+					new TPinballComponent(this, groupIndex, true);
+				break;
 			case 1037:
 				// A ball the table places itself (FT1 segment 3, type 0x40d): Skulduggery's captive ball in its channel
 				// below a_spot102. It is always on the table and never counts as a ball in play.

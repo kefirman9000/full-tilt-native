@@ -70,7 +70,12 @@ gdrv_bitmap8::gdrv_bitmap8(const dat8BitBmpHeader& header)
 	{
 		if (BitmapType == BitmapTypes::RawBitmap)
 			assertm(Width % 4 == 0 || header.IsFlagSet(bmp8Flags::RawBmpUnaligned), "Wrong raw bitmap align flag");
-		if (Width % 4)
+		if (pb::NewYorkTable && header.IsFlagSet(bmp8Flags::TrueColor))
+		{
+			TrueColor = true;
+			IndexedStride = Width * 4;
+		}
+		else if (Width % 4)
 			IndexedStride = Width - Width % 4 + 4;
 		sizeInBytes = Height * IndexedStride;
 		assertm(sizeInBytes == header.Size, "Wrong bitmap8 size");
@@ -296,6 +301,12 @@ void gdrv::ApplyPalette(gdrv_bitmap8& bmp)
 	for (auto y = bmp.Height - 1; y >= 0; y--)
 	{
 		auto src = reinterpret_cast<uint8_t*>(bmp.IndexedBmpPtr) + bmp.IndexedStride * y;
+		if (bmp.TrueColor)
+		{
+			std::memcpy(dst, src, bmp.Width * sizeof(ColorRgba));
+			dst += bmp.Width;
+			continue;
+		}
 		for (auto x = 0; x < bmp.Width; x++)
 		{
 			*dst++ = current_palette[*src++];

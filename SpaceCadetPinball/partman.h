@@ -9,6 +9,8 @@ enum class bmp8Flags : unsigned char
 	RawBmpUnaligned = 1 << 0,
 	DibBitmap = 1 << 1,
 	Spliced = 1 << 2,
+	// Not in the original format: 4 bytes a pixel (tables converted by vpx/), no palette
+	TrueColor = 1 << 3,
 };
 
 

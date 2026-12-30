@@ -50,6 +50,8 @@ int TBumper::Message(MessageCode code, float value)
 	{
 	case MessageCode::TBumperSetBmpIndex:
 		{
+			if (!ListBitmap) // New York's bumpers have no pictures of their own (their caps are lamps)
+				break;
 			auto nextBmp = static_cast<int>(floor(value));
 			auto maxBmp = static_cast<int>(ListBitmap->size()) - 1;
 			if (2 * nextBmp > maxBmp)

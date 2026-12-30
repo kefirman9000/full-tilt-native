@@ -3,6 +3,7 @@
 #include "ft1_control.h"
 #include "ft1_dragon.h"
 #include "ft1_pirates.h"
+#include "newyork.h"
 #include "ft2_alien_rules.h"
 #include "ft2_mad_rules.h"
 #include "ft2_hero.h"
@@ -2982,7 +2983,7 @@ void control::BallDrainControl(MessageCode code, TPinballComponent* caller)
 
 void control::table_control_handler(MessageCode code)
 {
-	if (pb::FT2Table && (ft1_dragon::TableHandler(code) || ft1_pirates::TableHandler(code) ||
+	if (pb::FT2Table && (newyork::TableHandler(code) || ft1_dragon::TableHandler(code) || ft1_pirates::TableHandler(code) ||
 	                     ft2_hero::TableHandler(code) || ft2_alien_rules::TableHandler(code) ||
 	                     ft2_mad_rules::TableHandler(code)))
 		return;

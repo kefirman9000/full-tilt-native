@@ -77,7 +77,7 @@ TPlunger::TPlunger(TPinballTable* table, int groupIndex) : TCollisionComponent(t
 // FT2 tables and picture-less launchers (Skulduggery's cannon) push the ball directly on release, see FT2Launch
 bool TPlunger::DirectLaunch() const
 {
-	return pb::FT2FullScreen || (pb::FT2Table && !ListBitmap);
+	return pb::FT2FullScreen || pb::NewYorkTable || (pb::FT2Table && !ListBitmap);
 }
 
 void TPlunger::FT2Launch()

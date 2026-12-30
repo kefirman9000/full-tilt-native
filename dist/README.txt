@@ -21,6 +21,8 @@ TABLES IT KNOWS
   Full Tilt! 2:        Alien Daze (playable, simple rules), Mad Scientist (playable, simple rules),
                        Captain Hero (playable, simple rules)
   Full Tilt! Pinball:  Space Cadet (full original rules), Dragon's Keep and Skulduggery (playable, simple rules)
+  New York (Gottlieb 1976): converted from its Visual Pinball X table with vpx/build_newyork.py (see vpx/README.md
+                       in the source); drop the converted folder in like the others.
   Windows XP 3D Pinball (PINBALL.DAT) works too. Other table files show up as "Untested".
   Addiction Pinball (Worms, World Rally Fever): drop its folder in too. The tables are stored and shown, but can't
   be played until their own engine is added.

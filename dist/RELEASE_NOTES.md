@@ -6,6 +6,13 @@
 
 **Game data is not included.** Copy your original game folders into `Put game files here` and start `FullTiltPinball.exe`: tables are found and sorted automatically.
 
+**Next: New York (Gottlieb, 1976)**
+- A new table: the two-player add-a-ball electromechanical New York, converted from its Visual Pinball X
+  table (`vpx/build_newyork.py` makes the data file from your copy of the .vpx and .directb2s; neither is included).
+  Pictures up to 1440 x 1080 in true colour, the backglass with its score reels, the machine's own sounds.
+- Rules translated from the table's script: A-B-C-D-E, the eight drop targets, the centre hole's extra ball, double
+  bonus and special, the score motor and chimes, the bonus (doubled on the last ball), extra balls at 52,000 and 70,000.
+
 **New in 0.14.0: all three Full Tilt! 2 tables run their original rules, function by function**
 - Captain Hero, Alien Daze and Mad Scientist now play with rules translated one to one from their own programs
   (hero.exe, Alien.exe, mad.exe: every function of each table's rule module). Set FT2_HERO_OLD=1, FT2_ALIEN_OLD=1

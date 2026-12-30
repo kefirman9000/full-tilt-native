@@ -63,6 +63,9 @@ public:
 	// A Full Tilt 1 rules translation (Dragon's Keep, Skulduggery) is linked: parts follow Full Tilt 1's base component
 	// (MessageField kept per player, see TPinballComponent::Ft1PlayerState)
 	static bool Ft1Engine;
+	// New York (Gottlieb 1976), converted from a Visual Pinball table by vpx/build_newyork.py: full-size pictures
+	// (up to 1440x1080) on Space Cadet's scale and camera directions; its rules are newyork.cpp
+	static bool NewYorkTable;
 	// Table chosen with --table NAME.DAT (empty = default Space Cadet search)
 	static std::string TableFile;
 	static void DetectFT2Layout(const std::string& datFilePath);

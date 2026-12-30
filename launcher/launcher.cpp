@@ -118,6 +118,7 @@ static const KnownTable KnownTables[] =
 	{"CADET.DAT", "SpaceCadet", "Space Cadet", "Full Tilt! Pinball", "Playable - full original rules", false, 40},
 	{"DRAGON.DAT", "DragonsKeep", "Dragon's Keep", "Full Tilt! Pinball", "Playable - full original rules", true, 50},
 	{"PIRATES.DAT", "Skulduggery", "Skulduggery", "Full Tilt! Pinball", "Playable - full original rules", true, 60},
+	{"NEWYORK.DAT", "NewYork", "New York", "Gottlieb 1976", "Playable - full original rules", true, 70},
 	{"PINBALL.DAT", "SpaceCadetWindows", "3D Pinball Space Cadet", "Windows XP Pinball", "Playable - full original rules", false, 45},
 };
 

@@ -65,6 +65,7 @@ struct gdrv_bitmap8
 	int XPosition;
 	int YPosition;
 	unsigned Resolution;
+	bool TrueColor = false; // IndexedBmpPtr holds colours, not palette indexes (bmp8Flags::TrueColor)
 	SDL_Texture* Texture;
 };
 
