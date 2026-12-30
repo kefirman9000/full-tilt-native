@@ -24,6 +24,7 @@ pre-DCS sound; others need another board. Learned the hard way:
   and does not tell. Try both: a motor that stops when its end switch *opens* has it the wrong way round. While it was,
   Thing's hand stayed in its box and nothing else looked wrong.
 - **Motors stop at once** when their coil goes off (`CoilNow`); pulsed coils count as held for 40 ms (`Coil`).
+- **Look at the display for minutes, not once**: an interrupt too many left old pages standing behind the new ones.
 - **It wants a machine that works**: with a motor or a ball missing it will not start a game.
 - **The first start restores factory settings** and wants a second one; its memory must be kept.
 - **A set with one sound chip can be complete.** Run the sound program and see which banks it asks for.

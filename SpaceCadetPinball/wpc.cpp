@@ -93,7 +93,7 @@ void WpcBoard::Tick(int cycles)
 			if (!FrameAt)
 				ShadeDots();
 		}
-		if (Row == (Port[DmdLine - FirstPort] & 31))
+		if (Row == Port[DmdLine - FirstPort]) // FF: none
 			FirqDmd = FirqLine = true;
 	}
 	for (int c = 0; c < 8; c++)
