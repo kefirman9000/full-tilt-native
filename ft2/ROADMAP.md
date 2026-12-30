@@ -148,3 +148,4 @@ Rules, function by function (rule table entries / functions in the module):
 - [x] The drain: FT1 1011 only stops its timer; the ball saver sets the ball-in-drain flag (no tilt meanwhile)
 - [x] Player change (1022) per part checked against both engines: kickout, gate, hole, spinner, wall; the FT2
       blocker and magnet have no game over case; FT2 code maps had 1022 / 1024 swapped
+- [x] FT1 kickback: 76 disarms (ball bounces, no kick) instead of switching it off; its timers as 15:4f92 - 15:5196

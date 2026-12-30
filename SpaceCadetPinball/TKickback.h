@@ -16,4 +16,8 @@ public:
 	float TimerTime2;
 	int Timer;
 	int KickActiveFlag;
+	// Full Tilt 1 (15:4f92 - 15:5400): +0x76, set by 76: the kickback is hit but never arms
+	int Ft1Disarmed = 0;
+	static void Ft1Armed(int timerId, void* caller);
+	static void Ft1Done(int timerId, void* caller);
 };

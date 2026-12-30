@@ -184,3 +184,8 @@ Messages to parts are FT1's + 2 below 1000 except where noted. Read from each cl
 - Full Tilt 2's base part Message (mad.exe 0x41a3c0, the one-way's) only returns 0: FT2 parts keep no state per
   player. FT2 keeps rule state in the rule tags (+0x8), and its rules save / load it on a player switch themselves
   (SwitchPlayer / RestorePlayer in the three FT2 translations). So pb::Ft1Engine stays off for FT2 tables.
+- Kickback (15:52b0, collision 15:4f92): 76 sets a disarm flag (+0x76): the ball still hits it but it never arms
+  (this engine had 76 switch it off, so the ball fell through). 75 / 1011 / 1026 clear it and the kick, threshold
+  1e9, timer stopped, first picture. Touch: arm (timer +0x68 -> 15:5085: threshold 0, second picture, timer +0x6c);
+  a kick: hard hit sound, the second timer at once (-> 15:5196: first picture, threshold 1e9, FT1 70 to the rules
+  when the kick went off). This engine: TKickback's pb::Ft1Engine paths.
