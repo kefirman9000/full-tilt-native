@@ -1,6 +1,7 @@
 #pragma once
 // In-app updater: checks the latest GitHub release of Full Tilt Native and, only when the user agrees,
-// downloads it, replaces the program files (never tables/ or "Put game files here") and restarts the launcher.
+// downloads it and replaces the program files (never tables/ or "Put game files here"). The launcher does all that in
+// its own window; the new version runs from the next start, or at once when the user chooses to restart.
 #include <filesystem>
 #include <mutex>
 #include <string>
@@ -16,6 +17,7 @@ namespace updater
 		std::string downloadUrl;    // release zip
 		std::string releaseNotes;
 		std::string message;        // human readable status / error
+		float progress = 0;         // of the download, 0..1
 	};
 
 	extern const char* CurrentVersion;
@@ -24,7 +26,9 @@ namespace updater
 	void CheckAsync();                                   // look for a newer release (background)
 	void InstallAsync(const std::filesystem::path& appDir); // download + replace files (background)
 	void CleanupOldFiles(const std::filesystem::path& appDir); // remove *.old left by a previous update
-	bool Restart(const std::filesystem::path& appDir);   // start the new launcher
+	// Put the files of source in place of appDir's; a running program's file is renamed to *.old. All or nothing: when one
+	// can't be replaced, those already done are put back and its name is returned; "" when all went well
+	std::string ReplaceFiles(const std::filesystem::path& source, const std::filesystem::path& appDir);
 	// Close Full Tilt programs (launcher, engine) running from appDir so their files can be replaced; returns how many
 	int CloseRunningPrograms(const std::filesystem::path& appDir, const std::string& except);
 	// Start a program from appDir with arguments; returns true if started

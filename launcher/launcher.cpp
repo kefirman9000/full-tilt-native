@@ -18,6 +18,7 @@
 #include <cstdlib>
 #include <filesystem>
 #include <fstream>
+#include <functional>
 #include <set>
 #include <string>
 #include <vector>
@@ -347,7 +348,7 @@ namespace look
 	{
 		ImGui::StyleColorsDark();
 		auto& style = ImGui::GetStyle();
-		style.WindowPadding = {0, 0};
+		style.WindowPadding = {14, 11}; // menus and tooltips; the library itself has none
 		style.WindowRounding = 0;
 		style.WindowBorderSize = 0;
 		style.ChildRounding = 10;
@@ -399,26 +400,24 @@ namespace look
 		return pressed;
 	}
 
-	// Text with a coloured dot in front
-	static void Status(const ImVec4& color, const char* text, float wrapWidth)
+	// The text as far as it fits into the width, with dots when something is missing
+	static std::string Fit(ImFont* font, const std::string& text, float width)
 	{
-		auto pos = ImGui::GetCursorScreenPos();
-		float r = ImGui::GetFontSize() * 0.22f;
-		ImGui::GetWindowDrawList()->AddCircleFilled({pos.x + r, pos.y + ImGui::GetFontSize() * 0.55f}, r, U32(color));
-		ImGui::SetCursorScreenPos({pos.x + r * 2 + 6, pos.y});
-		ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + wrapWidth - r * 2 - 6);
-		ImGui::PushStyleColor(ImGuiCol_Text, color);
-		ImGui::TextUnformatted(text);
-		ImGui::PopStyleColor();
-		ImGui::PopTextWrapPos();
+		auto size = [font](const std::string& t) { return font->CalcTextSizeA(font->FontSize, FLT_MAX, 0, t.c_str()).x; };
+		if (size(text) <= width)
+			return text;
+		auto cut = text;
+		while (!cut.empty() && size(cut + "...") > width)
+		{
+			while (!cut.empty() && (cut.back() & 0xC0) == 0x80) // a character of several bytes goes as a whole
+				cut.pop_back();
+			if (!cut.empty())
+				cut.pop_back();
+		}
+		while (!cut.empty() && cut.back() == ' ')
+			cut.pop_back();
+		return cut + "...";
 	}
-}
-
-static void SameLineIfFits(float width)
-{
-	ImGui::SameLine();
-	if (ImGui::GetContentRegionAvail().x < width)
-		ImGui::NewLine();
 }
 
 static float ButtonWidth(const char* label)
@@ -1235,8 +1234,18 @@ static std::string Launch(const fs::path& engineExe, const Table& t, const std::
 	return "";
 }
 
-int main(int, char**)
+int main(int argc, char** argv)
 {
+	// --window x,y,w,h: started again after an update, in the place of the one before
+	std::string commandLine;
+#ifdef _WIN32
+	(void)argc;
+	(void)argv;
+	commandLine = GetCommandLineA();
+#else
+	for (int i = 1; i < argc; i++)
+		commandLine += std::string(argv[i]) + " ";
+#endif
 	ftlog::Init("FullTiltPinball.log", (std::string("Full Tilt Native launcher ") + updater::CurrentVersion).c_str());
 	if (SDL_Init(SDL_INIT_VIDEO) != 0)
 	{
@@ -1256,6 +1265,17 @@ int main(int, char**)
 
 	auto window = SDL_CreateWindow("Full Tilt! Pinball - Table Library", SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED,
 	                               1120, 720, SDL_WINDOW_RESIZABLE);
+	{
+		int x, y, width, height;
+		auto at = commandLine.find("--window ");
+		if (at != std::string::npos && std::sscanf(commandLine.c_str() + at, "--window %d,%d,%d,%d", &x, &y, &width, &height) == 4 &&
+			width > 100 && height > 100)
+		{
+			SDL_SetWindowSize(window, width, height);
+			SDL_SetWindowPosition(window, x, y);
+		}
+	}
+	SDL_SetWindowMinimumSize(window, 720, 500);
 	auto renderer = SDL_CreateRenderer(window, -1, SDL_RENDERER_ACCELERATED | SDL_RENDERER_PRESENTVSYNC);
 	if (!renderer)
 		renderer = SDL_CreateRenderer(window, -1, SDL_RENDERER_SOFTWARE);
@@ -1353,6 +1373,8 @@ int main(int, char**)
 
 	std::string message;
 	bool running = true;
+	bool updateLater = false, restartLater = false, askedForUpdates = false;
+	bool cleaned = false;
 	while (running)
 	{
 		SDL_Event event;
@@ -1385,6 +1407,11 @@ int main(int, char**)
 			SDL_RaiseWindow(window);
 			LoadHighScores(tables);
 		}
+		if (!cleaned && SDL_GetTicks() > 5000 && updater::Get().state != updater::State::Installing)
+		{
+			cleaned = true; // the launcher before us has ended by now, so its file can go too
+			updater::CleanupOldFiles(basePath);
+		}
 		int w, h;
 		SDL_GetRendererOutputSize(renderer, &w, &h);
 		{
@@ -1403,8 +1430,10 @@ int main(int, char**)
 
 		ImGui::SetNextWindowPos({0, 0});
 		ImGui::SetNextWindowSize({static_cast<float>(w), static_cast<float>(h)});
+		ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, {0, 0});
 		ImGui::Begin("library", nullptr, ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove |
 		             ImGuiWindowFlags_NoBringToFrontOnFocus | ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse);
+		ImGui::PopStyleVar();
 		auto* draw = ImGui::GetWindowDrawList();
 		static bool showHidden = false;
 		int hiddenCount = 0;
@@ -1448,7 +1477,10 @@ int main(int, char**)
 				draw->AddTriangleFilled({cx - s, cy - s * 0.5f}, {cx + s, cy - s * 0.5f}, {cx, cy + s * 0.6f},
 				                        look::U32(look::Text));
 			}
-			ImGui::SetNextWindowSizeConstraints({340 * ui, 0}, {600 * ui, FLT_MAX});
+			// both menus hang below the buttons and keep one width, whatever their entries say
+			const float menuY = (headerH + ImGui::GetFrameHeight()) / 2 + 6 * ui;
+			ImGui::SetNextWindowPos({right, menuY}, ImGuiCond_Always, {1, 0});
+			ImGui::SetNextWindowSizeConstraints({400 * ui, 0}, {400 * ui, FLT_MAX});
 			if (ImGui::BeginPopup("add games"))
 			{
 				ImGui::PushFont(look::Small);
@@ -1463,6 +1495,8 @@ int main(int, char**)
 					scan();
 				ImGui::EndPopup();
 			}
+			ImGui::SetNextWindowPos({right, menuY}, ImGuiCond_Always, {1, 0});
+			ImGui::SetNextWindowSizeConstraints({330 * ui, 0}, {330 * ui, FLT_MAX});
 			if (ImGui::BeginPopup("more"))
 			{
 				bool busy = epicbuild::running;
@@ -1510,9 +1544,13 @@ int main(int, char**)
 				{
 					auto update = updater::Get();
 					bool checking = update.state == updater::State::Checking || update.state == updater::State::Downloading ||
-						update.state == updater::State::Installing;
+						update.state == updater::State::Installing || update.state == updater::State::Done;
 					if (ImGui::MenuItem("Check for updates", nullptr, false, !checking))
+					{
+						askedForUpdates = true;
+						updateLater = false;
 						updater::CheckAsync();
+					}
 				}
 				if (ImGui::MenuItem("Report a problem"))
 					importReport = MakeProblemReport(basePath, tables);
@@ -1520,73 +1558,164 @@ int main(int, char**)
 			}
 		}
 
-		// ---- Notices: an update, import results, errors -----------------------------------------------------
-		ImGui::SetCursorPos({pad, headerH + 16 * ui});
+		// ---- The message bar: always there and always as high, so nothing below it moves or changes its size -----
 		const float contentW = w - pad * 2;
-		auto notice = [&](const ImVec4& color, const std::string& text)
+		const float barY = headerH + 12 * ui, barH = 46 * ui;
 		{
-			ImGui::SetCursorPosX(pad);
-			ImGui::PushTextWrapPos(pad + contentW);
-			look::Status(color, text.c_str(), contentW);
-			ImGui::PopTextWrapPos();
-		};
-		{
-			static bool dismissed = false;
 			auto update = updater::Get();
-			if (update.state == updater::State::Available && !dismissed)
+			ImVec4 color = look::Muted;
+			std::string text = "Click a table to play. Right-click it to move or hide it.";
+			float progress = -1;
+			const char *yes = nullptr, *no = nullptr; // the buttons
+			std::function<void()> onYes, onNo;
+			auto capital = [](std::string words)
 			{
-				float bannerH = ImGui::GetFrameHeight() + 20 * ui;
-				auto p = ImGui::GetCursorScreenPos();
-				draw->AddRectFilled(p, {p.x + contentW, p.y + bannerH}, look::U32(look::Gold, 0.12f), 10 * ui);
-				draw->AddRect(p, {p.x + contentW, p.y + bannerH}, look::U32(look::Gold, 0.5f), 10 * ui);
-				ImGui::SetCursorScreenPos({p.x + 16 * ui, p.y + (bannerH - ImGui::GetTextLineHeight()) / 2});
-				ImGui::TextColored(look::Gold, "Update available: %s", update.latestVersion.c_str());
-				ImGui::SameLine();
-				ImGui::TextDisabled("(you have %s)", updater::CurrentVersion);
-				float bw = ButtonWidth("Update now") + ButtonWidth("Later") + ImGui::GetStyle().ItemSpacing.x;
-				ImGui::SetCursorScreenPos({p.x + contentW - bw - 10 * ui, p.y + 10 * ui});
-				if (look::Primary("Update now"))
+				if (!words.empty())
+					words[0] = static_cast<char>(std::toupper(static_cast<unsigned char>(words[0])));
+				return words;
+			};
+			// the most important one
+			if (update.state == updater::State::Downloading || update.state == updater::State::Installing)
+			{
+				color = look::Gold;
+				bool loading = update.state == updater::State::Downloading;
+				progress = loading ? update.progress : 1.0f;
+				text = loading ? "Downloading " + update.latestVersion + "... " + std::to_string(static_cast<int>(update.progress * 100)) + "%"
+				               : "Installing " + update.latestVersion + "...";
+				text += "  You can go on playing.";
+			}
+			else if (!message.empty())
+			{
+				color = look::Red;
+				text = message;
+				no = "Close";
+				onNo = [&]() { message.clear(); };
+			}
+			else if (update.state == updater::State::Done && !restartLater)
+			{
+				color = look::Green;
+				text = update.latestVersion + " is installed. It starts the next time you open Full Tilt.";
+				yes = "Restart now";
+				no = "Later";
+				onYes = [&]()
 				{
-					// The stand-alone updater closes us and the game so every file can be replaced, then reopens us
-					if (updater::StartProgram(basePath, "FullTiltUpdate.exe", "--now"))
+					int wx, wy, ww, wh;
+					SDL_GetWindowPosition(window, &wx, &wy);
+					SDL_GetWindowSize(window, &ww, &wh);
+					SDL_HideWindow(window);
+					if (updater::StartProgram(basePath, "FullTiltPinball.exe", "--window " + std::to_string(wx) + "," +
+					                          std::to_string(wy) + "," + std::to_string(ww) + "," + std::to_string(wh)))
 						running = false;
 					else
-						updater::InstallAsync(basePath);
-				}
-				ImGui::SameLine();
-				if (ImGui::Button("Later"))
-					dismissed = true;
-				ImGui::SetCursorScreenPos({p.x, p.y + bannerH + 10 * ui});
+					{
+						SDL_ShowWindow(window);
+						message = "Could not restart. Close this window and open Full Tilt again.";
+					}
+				};
+				onNo = [&]() { restartLater = true; };
 			}
-			else if (update.state == updater::State::Downloading || update.state == updater::State::Installing)
-				notice(look::Gold, "Updating: " + update.message);
-			else if (update.state == updater::State::Done)
+			else if (epicbuild::running)
 			{
-				if (updater::Restart(basePath))
-					running = false;
-				else
-					notice(look::Green, "Updated. Please start FullTiltPinball.exe again.");
+				color = look::Gold;
+				progress = epicbuild::fraction;
+				text = std::to_string(static_cast<int>(epicbuild::fraction * 100 + 0.5f)) + "%  " + epicbuild::step;
 			}
-		}
-		if (!importReport.empty())
-			notice(look::Green, importReport);
-		if (!message.empty())
-			notice(look::Red, message);
-		if (epicbuild::running)
-		{
-			// progress bar for compiling Epic Pinball or 3-D Ultra Pinball, or installing the build tools
-			char label[160];
-			std::snprintf(label, sizeof label, "%d%%  %s", static_cast<int>(epicbuild::fraction * 100 + 0.5f),
-			              epicbuild::step.c_str());
-			ImGui::SetCursorPosX(pad);
-			ImGui::ProgressBar(epicbuild::fraction, ImVec2(contentW, 0), label);
-		}
-		else if (!epicbuild::status.empty())
-		{
-			bool bad = epicbuild::status.find("failed") != std::string::npos || epicbuild::status.find("needed") != std::string::npos ||
-				epicbuild::status.rfind("No ", 0) == 0 || epicbuild::status.rfind("Could not", 0) == 0 ||
-				epicbuild::status.find("missing") != std::string::npos;
-			notice(bad ? look::Red : look::Green, epicbuild::status);
+			else if (!epicbuild::status.empty())
+			{
+				bool bad = epicbuild::status.find("failed") != std::string::npos || epicbuild::status.find("needed") != std::string::npos ||
+					epicbuild::status.rfind("No ", 0) == 0 || epicbuild::status.rfind("Could not", 0) == 0 ||
+					epicbuild::status.find("missing") != std::string::npos;
+				color = bad ? look::Red : look::Green;
+				text = epicbuild::status;
+				no = "Close";
+				onNo = []() { epicbuild::status.clear(); };
+			}
+			else if (update.state == updater::State::Available && !updateLater)
+			{
+				color = look::Gold;
+				text = "Update available: " + update.latestVersion + "  (you have " + updater::CurrentVersion + ")";
+				yes = "Update now";
+				no = "Later";
+				onYes = [&]()
+				{
+					askedForUpdates = true;
+					updater::InstallAsync(basePath);
+				};
+				onNo = [&]() { updateLater = true; };
+			}
+			else if (!importReport.empty())
+			{
+				color = look::Green;
+				text = importReport;
+				no = "Close";
+				onNo = [&]() { importReport.clear(); };
+			}
+			else if (askedForUpdates && update.state != updater::State::Available && update.state != updater::State::Done)
+			{
+				bool failed = update.state == updater::State::Failed;
+				color = failed ? look::Red : update.state == updater::State::UpToDate ? look::Green : look::Muted;
+				text = capital(update.message);
+				no = update.state == updater::State::Checking ? nullptr : "Close";
+				onNo = [&]() { askedForUpdates = false; };
+			}
+			std::replace(text.begin(), text.end(), '\n', ' ');
+
+			bool quiet = color.x == look::Muted.x && color.y == look::Muted.y;
+			ImGui::SetCursorPos({pad, barY});
+			auto p = ImGui::GetCursorScreenPos();
+			ImVec2 q{p.x + contentW, p.y + barH};
+			const float round = 10 * ui;
+			draw->AddRectFilled(p, q, look::U32(quiet ? look::Panel : color, quiet ? 0.55f : 0.10f), round);
+			if (progress >= 0)
+			{
+				draw->PushClipRect(p, {p.x + contentW * std::clamp(progress, 0.0f, 1.0f), q.y}, true);
+				draw->AddRectFilled(p, q, look::U32(color, 0.22f), round);
+				draw->PopClipRect();
+			}
+			draw->AddRect(p, q, look::U32(quiet ? look::Line : color, quiet ? 0.6f : 0.45f), round);
+
+			float right = q.x - 7 * ui;
+			float buttonY = p.y + (barH - ImGui::GetFrameHeight()) / 2;
+			ImGui::PushID("message bar");
+			bool pressedNo = false, pressedYes = false;
+			if (no)
+			{
+				right -= ButtonWidth(no);
+				ImGui::SetCursorScreenPos({right, buttonY});
+				pressedNo = ImGui::Button(no);
+				right -= ImGui::GetStyle().ItemSpacing.x;
+			}
+			if (yes)
+			{
+				right -= ButtonWidth(yes);
+				ImGui::SetCursorScreenPos({right, buttonY});
+				pressedYes = look::Primary(yes);
+				right -= ImGui::GetStyle().ItemSpacing.x;
+			}
+			ImGui::PopID();
+
+			// the words on one line: what does not fit is cut, and shown in full under the mouse
+			float r = quiet ? 0 : ImGui::GetFontSize() * 0.22f;
+			float x = p.x + 16 * ui, ty = p.y + (barH - ImGui::GetTextLineHeight()) / 2;
+			if (!quiet)
+			{
+				draw->AddCircleFilled({x + r, p.y + barH / 2}, r, look::U32(color));
+				x += r * 2 + 8 * ui;
+			}
+			auto cut = look::Fit(look::Body, text, right - x);
+			draw->AddText({x, ty}, look::U32(quiet ? look::Muted : color), cut.c_str());
+			if (cut != text && ImGui::IsWindowHovered() && ImGui::IsMouseHoveringRect(p, {right, q.y}))
+			{
+				ImGui::BeginTooltip();
+				ImGui::PushTextWrapPos(560 * ui);
+				ImGui::TextUnformatted(text.c_str());
+				ImGui::PopTextWrapPos();
+				ImGui::EndTooltip();
+			}
+			if (pressedYes && onYes)
+				onYes();
+			else if (pressedNo && onNo)
+				onNo();
 		}
 
 		// ---- The cards ----------------------------------------------------------------------------------------
@@ -1599,7 +1728,7 @@ int main(int, char**)
 		CardAction action = CardAction::None;
 		size_t actionCard = 0;
 
-		float top = ImGui::GetCursorPosY() + 4 * ui;
+		float top = barY + barH + 12 * ui;
 		float availH = h - footerH - top - 16 * ui;
 		float availW = contentW;
 		if (tables.empty())
@@ -1634,7 +1763,13 @@ int main(int, char**)
 				columns = c;
 			}
 		}
-		imgH = std::clamp(imgH, 70 * ui, 360 * ui);
+		const float smallest = 190 * ui; // narrower cards can't hold a table's name: then fewer in a row, and scrolling
+		if (imgH / 0.75f + inner * 2 < smallest)
+		{
+			columns = std::max(1, static_cast<int>((availW - 14 * ui + gap) / (smallest + gap)));
+			imgH = (smallest - inner * 2) * 0.75f;
+		}
+		imgH = std::min(imgH, 360 * ui);
 		float cardW = imgH / 0.75f + inner * 2;
 		float cardH = inner + imgH + textH;
 		int rows = std::max(1, static_cast<int>((shown.size() + columns - 1) / columns));
@@ -1658,7 +1793,6 @@ int main(int, char**)
 			bool clicked = ImGui::InvisibleButton("card", {cardW, cardH});
 			bool hovered = ImGui::IsItemHovered();
 			bool focused = ImGui::IsItemFocused();
-			bool held = ImGui::IsItemActive();
 			// right-click a card: move it or hide it
 			if (ImGui::BeginPopupContextItem("card menu"))
 			{
@@ -1677,9 +1811,6 @@ int main(int, char**)
 				ImGui::EndPopup();
 			}
 			float alpha = t.Hidden ? 0.45f : 1.0f;
-			float lift = (hovered || focused) && !held ? 3 * ui : 0;
-			p0.y -= lift;
-			p1.y -= lift;
 			const float round = 12 * ui;
 			// shadow, card, outline
 			cdraw->AddRectFilled({p0.x + 2 * ui, p0.y + 6 * ui}, {p1.x + 2 * ui, p1.y + 8 * ui}, IM_COL32(0, 0, 0, 90), round);
@@ -1723,7 +1854,7 @@ int main(int, char**)
 			auto clipText = [&](ImFont* font, ImVec2 pos, ImU32 color, const std::string& text)
 			{
 				cdraw->PushClipRect(pos, {pos.x + textW, pos.y + font->FontSize * 2.2f}, true);
-				cdraw->AddText(font, font->FontSize, pos, color, text.c_str());
+				cdraw->AddText(font, font->FontSize, pos, color, look::Fit(font, text, textW).c_str());
 				cdraw->PopClipRect();
 			};
 			clipText(look::Bold, {x, y}, look::U32(look::Text, alpha), t.Name);
@@ -1779,10 +1910,7 @@ int main(int, char**)
 			if (hovered && !ImGui::IsPopupOpen("card menu"))
 			{
 				if (t.HighScore > 0)
-					ImGui::SetTooltip("Click to play. Right-click to move or hide.\nHigh score %s %s",
-					                  WithCommas(t.HighScore).c_str(), t.HighScoreName.c_str());
-				else
-					ImGui::SetTooltip("Click to play. Right-click to move or hide.");
+					ImGui::SetTooltip("High score %s %s", WithCommas(t.HighScore).c_str(), t.HighScoreName.c_str());
 			}
 			if (clicked)
 			{
@@ -1868,12 +1996,14 @@ int main(int, char**)
 			auto update = updater::Get();
 			std::string right = std::string("Version ") + updater::CurrentVersion;
 			ImVec4 color = look::Muted;
-			if (!update.message.empty() && update.state != updater::State::Available)
+			// a word at most: what matters is in the message bar
+			if (update.state == updater::State::Done)
 			{
-				right = update.message + "   \xC2\xB7   " + right;
-				if (update.state == updater::State::Failed)
-					color = look::Red;
+				right = "Restart to finish updating   \xC2\xB7   " + right;
+				color = look::Green;
 			}
+			else if (update.state == updater::State::UpToDate)
+				right = "Up to date   \xC2\xB7   " + right;
 			float rw = ImGui::CalcTextSize(right.c_str()).x;
 			ImGui::SetCursorPos({std::max(w * 0.62f, w - pad - rw), ty});
 			ImGui::TextColored(color, "%s", right.c_str());

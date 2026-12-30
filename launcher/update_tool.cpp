@@ -1,5 +1,6 @@
 // FullTiltUpdate.exe: stand-alone updater that lives in the Full Tilt Native folder.
-// Double-click it (or the launcher's "Update now" starts it with --now): it checks GitHub, closes the launcher and the
+// The launcher updates itself in its own window; this one is for when the launcher does not start (launchers up to 0.16.1
+// also start it with --now). Double-click it: it checks GitHub, closes the launcher and the
 // game if they are running from this folder (their files can't be replaced while in use), installs the update and
 // opens the launcher again.
 #define SDL_MAIN_HANDLED

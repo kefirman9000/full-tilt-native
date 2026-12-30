@@ -3,7 +3,9 @@
 
 #include <cstdlib>
 #include <cstring>
+#include <chrono>
 #include <fstream>
+#include <functional>
 #include <thread>
 #include <vector>
 
@@ -14,6 +16,8 @@
 #include <windows.h>
 #include <winhttp.h>
 #include <tlhelp32.h>
+#else
+#include <unistd.h>
 #endif
 
 #ifndef FTN_VERSION
@@ -109,7 +113,8 @@ namespace updater
 	}
 
 	// HTTPS GET with Windows' built-in WinHTTP (follows GitHub's redirect to its download servers)
-	static bool HttpGet(const std::string& url, std::string& body, std::string& error)
+	static bool HttpGet(const std::string& url, std::string& body, std::string& error,
+	                    const std::function<void(float)>& progress = nullptr)
 	{
 		auto wurl = Wide(url);
 		URL_COMPONENTS parts{};
@@ -147,6 +152,11 @@ namespace updater
 			DWORD statusCode = 0, size = sizeof statusCode;
 			WinHttpQueryHeaders(request, WINHTTP_QUERY_STATUS_CODE | WINHTTP_QUERY_FLAG_NUMBER,
 			                    WINHTTP_HEADER_NAME_BY_INDEX, &statusCode, &size, WINHTTP_NO_HEADER_INDEX);
+			DWORD length = 0;
+			size = sizeof length;
+			if (!WinHttpQueryHeaders(request, WINHTTP_QUERY_CONTENT_LENGTH | WINHTTP_QUERY_FLAG_NUMBER,
+			                         WINHTTP_HEADER_NAME_BY_INDEX, &length, &size, WINHTTP_NO_HEADER_INDEX))
+				length = 0;
 			DWORD available = 0;
 			while (WinHttpQueryDataAvailable(request, &available) && available)
 			{
@@ -155,8 +165,16 @@ namespace updater
 				if (!WinHttpReadData(request, buffer.data(), available, &read) || !read)
 					break;
 				body.append(buffer.data(), read);
+				if (progress && length)
+					progress(static_cast<float>(body.size()) / length);
 			}
 			ok = statusCode == 200;
+			if (ok && length && body.size() < length)
+			{
+				error = "the connection broke off";
+				ok = false;
+			}
+			else
 			if (!ok)
 				error = "server answered " + std::to_string(statusCode) +
 					(statusCode == 404 ? " (no public release found - is the GitHub repository public?)" : "");
@@ -197,9 +215,67 @@ namespace updater
 #endif
 	}
 
+	std::string ReplaceFiles(const fs::path& source, const fs::path& appDir)
+	{
+		std::error_code ec;
+		std::vector<std::pair<fs::path, bool>> done; // the file, and whether there was one before
+		auto undo = [&]()
+		{
+			std::error_code ignored;
+			for (auto it = done.rbegin(); it != done.rend(); ++it)
+			{
+				fs::remove(it->first, ignored);
+				if (!it->second)
+					continue;
+				auto old = it->first;
+				old += ".old";
+				fs::rename(old, it->first, ignored);
+			}
+		};
+		for (auto& entry : fs::directory_iterator(source, ec))
+		{
+			if (!entry.is_regular_file(ec))
+				continue;
+			auto target = appDir / entry.path().filename();
+			fs::path old = target;
+			old += ".old";
+			fs::remove(old, ec);
+			bool existed = fs::exists(target, ec);
+			if (existed)
+			{
+				// A running exe can't be overwritten but can be renamed; the next start deletes the *.old
+				fs::rename(target, old, ec);
+				if (ec)
+				{
+					undo();
+					return target.filename().string();
+				}
+			}
+			done.push_back({target, existed});
+			fs::copy_file(entry.path(), target, fs::copy_options::overwrite_existing, ec);
+			if (ec)
+			{
+				undo();
+				return target.filename().string();
+			}
+		}
+		return "";
+	}
+
 	void CheckAsync()
 	{
+		if (Get().state == State::Done)
+			return; // installed already, waiting for the restart
 #ifndef _WIN32
+		if (getenv("FTN_FAKE_UPDATE")) // development: a folder with new files, to try the launcher's side of an update
+		{
+			{
+				std::lock_guard<std::mutex> guard(Lock);
+				Current.latestVersion = "v9.9.9";
+			}
+			Set(State::Available, "version v9.9.9 is available");
+			return;
+		}
 		Set(State::Unsupported, "updates are Windows only");
 		return;
 #else
@@ -243,6 +319,10 @@ namespace updater
 
 	void InstallAsync(const fs::path& appDir)
 	{
+		{
+			std::lock_guard<std::mutex> guard(Lock);
+			Current.progress = 0;
+		}
 #ifdef _WIN32
 		auto url = Get().downloadUrl;
 		Set(State::Downloading, "downloading " + Get().latestVersion + "...");
@@ -255,7 +335,11 @@ namespace updater
 			auto zip = work / "update.zip";
 
 			std::string data, error;
-			if (!HttpGet(url, data, error))
+			if (!HttpGet(url, data, error, [](float part)
+			{
+				std::lock_guard<std::mutex> guard(Lock);
+				Current.progress = part;
+			}))
 			{
 				Set(State::Failed, "download failed: " + error);
 				return;
@@ -287,39 +371,29 @@ namespace updater
 				return;
 			}
 
-			// Replace program files only (top-level files). A running exe can't be overwritten but can be renamed,
-			// so each existing file is renamed to *.old first; the next start deletes those.
-			for (auto& entry : fs::directory_iterator(source, ec))
+			auto failed = ReplaceFiles(source, appDir);
+			if (!failed.empty())
 			{
-				if (!entry.is_regular_file(ec))
-					continue;
-				auto target = appDir / entry.path().filename();
-				auto old = target;
-				old += ".old";
-				fs::remove(old, ec);
-				if (fs::exists(target, ec))
-				{
-					fs::rename(target, old, ec);
-					if (ec)
-					{
-						Set(State::Failed, "could not replace " + target.filename().string() +
-						    " - close the game and try again");
-						return;
-					}
-				}
-				fs::copy_file(entry.path(), target, fs::copy_options::overwrite_existing, ec);
-				if (ec)
-				{
-					fs::rename(old, target, ec); // put the old one back
-					Set(State::Failed, "could not install " + target.filename().string());
-					return;
-				}
+				Set(State::Failed, "could not replace " + failed + ", nothing was changed. Close any running table and try again");
+				return;
 			}
 			fs::remove_all(work, ec);
-			Set(State::Done, "updated to " + Get().latestVersion + " - restarting");
+			Set(State::Done, "updated to " + Get().latestVersion);
 		}).detach();
 #else
-		(void)appDir;
+		Set(State::Downloading, "downloading " + Get().latestVersion + "...");
+		std::thread([appDir]
+		{
+			for (int k = 1; k <= 100; k++)
+			{
+				std::this_thread::sleep_for(std::chrono::milliseconds(40));
+				std::lock_guard<std::mutex> guard(Lock);
+				Current.progress = k / 100.0f;
+			}
+			auto source = getenv("FTN_FAKE_UPDATE");
+			auto failed = source ? ReplaceFiles(source, appDir) : "";
+			Set(failed.empty() ? State::Done : State::Failed, failed.empty() ? "updated" : "could not replace " + failed);
+		}).detach();
 #endif
 	}
 
@@ -330,25 +404,6 @@ namespace updater
 			if (entry.is_regular_file(ec) && entry.path().extension() == ".old" &&
 				entry.path().filename().string().find(".log") == std::string::npos)
 				fs::remove(entry.path(), ec);
-	}
-
-	bool Restart(const fs::path& appDir)
-	{
-#ifdef _WIN32
-		STARTUPINFOW si{};
-		si.cb = sizeof si;
-		PROCESS_INFORMATION pi{};
-		auto exe = (appDir / "FullTiltPinball.exe").wstring();
-		std::wstring cmd = L"\"" + exe + L"\"";
-		if (!CreateProcessW(nullptr, &cmd[0], nullptr, nullptr, FALSE, 0, nullptr, appDir.wstring().c_str(), &si, &pi))
-			return false;
-		CloseHandle(pi.hThread);
-		CloseHandle(pi.hProcess);
-		return true;
-#else
-		(void)appDir;
-		return false;
-#endif
 	}
 
 	int CloseRunningPrograms(const fs::path& appDir, const std::string& except)
@@ -407,10 +462,10 @@ namespace updater
 		CloseHandle(pi.hProcess);
 		return true;
 #else
-		(void)appDir;
-		(void)exeName;
-		(void)args;
-		return false;
+		auto exe = (appDir / fs::path(exeName).stem()).string();
+		if (access(exe.c_str(), X_OK) != 0)
+			return false;
+		return std::system(("cd \"" + appDir.string() + "\" && \"" + exe + "\" " + args + " &").c_str()) == 0;
 #endif
 	}
 }
