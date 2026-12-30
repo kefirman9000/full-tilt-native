@@ -9,7 +9,8 @@
       back to the plunger, as on the original); a short pull is the skill shot, a harder one plays normally
 - [x] Dragon's Keep launches; Skulduggery loads and plays (launcher 1034 as plunger, blocker a_blocf raised)
 - [x] Unknown FT engine object types: 1034-1038, 1042-1045 (all handled; FT1's 1036 / 1043 translated 2026-12-29)
-- [ ] Table picker in the game (menu), instead of launch scripts
+- [x] Table picker in the game (menu), instead of launch scripts: the launcher's table library, and the game's
+      "Back to table library" (winmain.cpp)
 - [x] GitHub Actions release build (MSVC) + in-app updater (asks before updating) + log files
 
 ## Next
@@ -21,13 +22,13 @@
 - [x] Debug hooks kept as developer options, read once at start-up (pb::DevDebug = FT2_DEBUG, pb::DevNoZ = FT2_NOZ)
 
 ## Later: real rules, table by table
-- [ ] Ghidra on Alien.exe (smallest). Use Full Tilt 1 CADET.EXE as a reference: its code is what the decomp was
+- [x] Ghidra on Alien.exe (smallest; done without Ghidra: angr C and hand translation, ft2_alien_rules.cpp). Use Full Tilt 1 CADET.EXE as a reference: its code is what the decomp was
       written from, so matching functions mark shared engine code, and what is left in Alien.exe is the table rules.
 - [x] Port each table's rules into its own control file (like control.cpp for Space Cadet)
 - [x] Same for Hero, Mad, then Dragon's Keep and Skulduggery (see the one-to-one section below)
 
 ## Long term
-- [ ] A **library of retro decompiled pinball games**: one launcher, many tables/games, each with its own data
+- [x] A **library of retro decompiled pinball games**: one launcher, many tables/games, each with its own data
       folder and rules module. Keep table-specific code isolated (per-table control files, per-table flags) so new
       games can be added without touching the others.
 
@@ -39,7 +40,7 @@
 - [~] Alien Daze real rules: rule table found in Alien.exe (63 components: name, rule function, scores);
       real point values in use (SpaceCadetPinball/ft2_scores.h). Next: port rule functions one by one
       (decompiled C via Ghidra; source path in exe: alien_src\control.cpp). Hero/Mad keep scores inside rule functions.
-- [ ] Magnets (1042) and light sweeps (1038) need rules; Addiction Pinball needs its own engine
+- [x] Magnets (1042) and light sweeps (1038) need rules (TFt1Magnet, TLightSweeps); Addiction Pinball needs its own engine
 
 ## Status 2026-11-02 (v0.8.3)
 - [x] Full Tilt 1 rule tables recovered from the 16-bit NE exes (ft2/tools/ft1rules.py): CADET.EXE 88 entries (matches
@@ -78,8 +79,8 @@
       ball, artifact trading, jackpot, end-of-ball bonus. Texts come from the user's Alien.exe at run time.
 - [x] Alien: cornfield skill shot (with its multiball) and the shoot again light
 - [x] Alien and Mad: music per mission / experiment (tabe2-6, tabd2-6)
-- [ ] Alien: the levitation path animation, a_gate01 behind the ray gun, mission
-      music, loop diverter
+- [x] Alien: the levitation path animation, a_gate01 behind the ray gun, mission
+      music, loop diverter (all in the translation: 0x42d888 / 0x42da44, 0x42d784, 0x431608)
 - [x] Mad Scientist rules (ft2/mad_rules.md, SpaceCadetPinball/ft2_mad.cpp)
 
 ## Status 2026-11-15 (0.12.0: Captain Hero rules)
@@ -90,7 +91,8 @@
 - Testing rules without aiming: FT2_DEBUG=1 FT2_HITS="part,part,..." sends one hit every 0.6 s after New Game
   ("wait", "drain", flippers allowed); every message the rules show is logged as "FT2DBG show:".
 - [x] Dragon's Keep and Skulduggery rule ports (ft1lift/ft1draft)
-- [ ] Per-table self-test scenarios in CI
+- [ ] Per-table self-test scenarios in CI (needs game data, which CI does not have: run
+      ft2/tools/selftest.sh locally)
 
 ## 2026-11-23: Skulduggery one-to-one (v0.13.2)
 - Every mission state (0-17) and every rule function of PIRATES.EXE segment 23 is translated in

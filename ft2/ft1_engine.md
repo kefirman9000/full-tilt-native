@@ -181,3 +181,6 @@ Messages to parts are FT1's + 2 below 1000 except where noted. Read from each cl
   (mad.exe 0x42192e). Its blocker (mad.exe 0x41c144: 1011, 1022, 1026) and magnet (Alien.exe 0x41d9f4: 77 on;
   78, 1011, 1022, 1026 off) have no game over case either; its wall (mad.exe 0x41abb4) stops its timer on 1022.
   The three FT2 translations had 1024 as PlayerChanged in their code maps (Ft2Code / ToFt2); now 1022 / 1024.
+- Full Tilt 2's base part Message (mad.exe 0x41a3c0, the one-way's) only returns 0: FT2 parts keep no state per
+  player. FT2 keeps rule state in the rule tags (+0x8), and its rules save / load it on a player switch themselves
+  (SwitchPlayer / RestorePlayer in the three FT2 translations). So pb::Ft1Engine stays off for FT2 tables.

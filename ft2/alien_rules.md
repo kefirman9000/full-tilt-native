@@ -83,7 +83,7 @@ the disassembly was annotated with part names, text ids and helper names and the
   a_gate01 (0x42d784) closing behind the ray gun starts 15 s, once a ball (0x448b1c); the 600,000 landing step
   30 s; each multiball ball at least 4 s. The drain (0x43289c) serves the same ball again while it is lit.
 
-## Not ported yet
+## Not ported yet (in the old rules, ft2_alien.cpp; the default translation ft2_alien_rules.cpp has all of these)
 - The levitation path animation
   (0x4435d8), the gate behind the ray gun (s_onew01 raises a_gate01 for 2 s), music changes per mission
   (tabe1-8 MIDI), the loop diverter (0x431608).
