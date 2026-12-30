@@ -112,7 +112,7 @@ class Builder:
         color[:, 897 * s:] = (np.array([0.05, 0.06, 0.16]) * (1 - grid) + np.array([0.02, 0.02, 0.05]) * grid)
         x, y, size = PANEL
         self.glass = self.b2s_image(r'<BackglassImage Value="([^"]+)"')
-        self.glass[:, :, :3] = curve(self.glass[:, :, :3], 1.7)
+        self.glass[:, :, :3] = self.lit_glass(self.glass[:, :, :3])
         self.paste(color, self.glass, x, y, size, size)
         card = self.table.image('IC_5')
         height = round(524 * card.shape[0] / card.shape[1]) if card.shape[0] < card.shape[1] else 0
@@ -235,6 +235,22 @@ class Builder:
         color[mask] = np.clip(color[mask] * 1.5 + np.array([0.45, 0.08, 0.05]), 0, 1)
         return self.lit(color)
 
+    @staticmethod
+    def lit_glass(color):
+        """the backglass with its lamps on. The file has it unlit (white is grey there); where the real machine's
+        lamps sit is not in it, so this is an even row of soft warm lamps (APPROXIMATION)"""
+        high, wide = color.shape[:2]
+        y, x = np.mgrid[0:high, 0:wide].astype(np.float32) / wide
+        glow = np.zeros((high, wide), np.float32)
+        for row in range(4):
+            for column in range(4):
+                glow += np.exp(-((x - (column + 0.5) / 4) ** 2 + (y - (row + 0.5) / 4) ** 2) / 0.022)
+        glow = 0.88 + 0.14 * glow / glow.max()
+        grey = np.histogram(color.min(2), 64, (0.4, 1))  # the commonest light grey is the art's white
+        white = grey[1][grey[0].argmax()] + 0.01
+        light = np.clip(color / white, 0, 1)
+        return np.clip(light * glow[:, :, None] * np.array([1.0, 0.98, 0.92], np.float32), 0, 1)
+
     def ball(self):
         """the ball at twelve distances, far to near"""
         states = []
@@ -249,9 +265,14 @@ class Builder:
                 nx, ny = np.meshgrid(q / r, q / r)
                 rr = nx ** 2 + ny ** 2
                 nz = np.sqrt(np.clip(1 - rr, 0, 1))
-                shine = 0.30 + 0.45 * nz + 0.18 * np.clip(-ny, 0, 1)
-                shine = np.where((ny > 0.1) & (ny < 0.42 + 0.2 * nx ** 2), shine * 0.62, shine)
-                shine += 0.75 * np.exp(-((nx + 0.32) ** 2 + (ny + 0.42) ** 2) / 0.025)
+                # polished steel: the bright room above, a dark horizon, the lit playfield below, two lamps
+                horizon = 0.16 + 0.22 * nx ** 2
+                room = 0.50 + 0.42 * np.clip((horizon - ny) / 1.1, 0, 1) ** 0.8
+                floor = 0.24 + 0.50 * np.clip((ny - horizon) / 0.8, 0, 1)
+                edge = np.clip((ny - horizon) / 0.10 + 0.5, 0, 1)
+                shine = (room * (1 - edge) + floor * edge) * (0.72 + 0.28 * nz)
+                shine += 0.85 * np.exp(-((nx + 0.32) ** 2 + (ny + 0.42) ** 2) / 0.020)
+                shine += 0.45 * np.exp(-((nx - 0.30) ** 2 + (ny + 0.50) ** 2) / 0.008)
                 shine *= np.clip((1.02 - np.sqrt(rr)) * 6, 0.35, 1)
                 shine = np.where(rr <= 1, np.clip(shine, 0.02, 1), 0)
                 small = shine.reshape(size, 4, size, 4).mean((1, 3))
@@ -518,21 +539,43 @@ class Builder:
         depth = np.full(self.base.depth.shape, self.near + 100 / self.depth_scale, np.float32)
 
         def shown(pastes):
-            color, mask = self.base.color.copy(), np.zeros(depth.shape, bool)
+            color, mask = self.base.color, np.zeros(depth.shape, bool)
+            kept = []
             for image, x, y, w, h in pastes:
                 place = (px + x * unit, py + y * unit, w * unit, h * unit)
-                self.paste(color, image, *place)
                 x0, y0, x1, y1 = (round(k * SUPER) for k in (place[0], place[1], place[0] + place[2], place[1] + place[3]))
+                around = (slice(max(y0 - 4, 0), y1 + 4), slice(max(x0 - 4, 0), x1 + 4))
+                kept.append((around, color[around].copy()))
+                self.paste(color, image, *place)
                 mask[y0:y1, x0:x1] = True
-            return self.pictures(color, depth, mask)
+            result = self.pictures(color, depth, mask)
+            for around, before in reversed(kept):
+                color[around] = before
+            return result
+
+        def bright(pastes):  # B2S draws these with intensity 3
+            stronger = []
+            for image, *place in pastes:
+                image = image.copy()
+                solid = image[:, :, 3:] > 0.5
+                image[:, :, 3] = np.clip(image[:, :, 3] * 1.6, 0, 1)
+                image[:, :, :3] = np.where(solid, image[:, :, :3] * 0.35 + 0.65, image[:, :, :3])
+                stronger.append((image, *place))
+            return stronger
 
         strip = self.table.image('Gottlieb_Reel')
         cell = strip.shape[1] // 10
+
+        def turned(n, quarter):  # a reel on its way to the next digit
+            two = np.concatenate([strip[:, k * cell:(k + 1) * cell] for k in (n, (n + 1) % 10)])
+            start = strip.shape[0] * quarter // 4
+            return two[start:start + strip.shape[0]]
+
         for player, (top_y, high) in enumerate(((412, 160), (873, 160))):
             for k in range(5):
                 x = 1345 + k * 128 + (14 if k > 1 else 0)
                 self.part(1050, 'Reel%d_%d' % (player + 1, k),
-                          states=[shown([(strip[:, n * cell:(n + 1) * cell], x, top_y, 112, high)]) for n in range(10)])
+                          states=[shown([(turned(n, quarter), x, top_y, 112, high)]) for n in range(10) for quarter in range(4)])
 
         bulbs = {}
         for tag in re.findall(r'<Bulb [^>]*>', self.b2s, re.S):
@@ -543,7 +586,7 @@ class Builder:
             image = np.asarray(Image.open(io.BytesIO(raw)).convert('RGBA')).astype(np.float32) / 255
             bulbs.setdefault((a['B2SID'], a['B2SValue']), []).append(
                 (image, int(a['LocX']), int(a['LocY']), int(a['Width']), int(a['Height'])))
-        self.part(1050, 'BallInPlay', states=[shown(bulbs['32', str(n)]) for n in range(1, 6)])
+        self.part(1050, 'BallInPlay', states=[shown(bright(bulbs['32', str(n)])) for n in range(1, 6)])
         for name, key in (('CanPlay1', ('31', '1')), ('CanPlay2', ('31', '2')), ('GameOver', ('35', '0')), ('Tilt', ('33', '0'))):
             self.part(1050, name, *shown(bulbs[key]))
         for player, key in ((1, ('81', '0')), (2, ('82', '0'))):

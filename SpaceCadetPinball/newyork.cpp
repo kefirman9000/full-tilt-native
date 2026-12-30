@@ -27,6 +27,7 @@ namespace
 {
 	constexpr int BallsPerGame = 5;
 	constexpr float MotorTick = 0.135f; // ScoreMotorTimer, AddScoreTimer
+	constexpr float ReelTick = 0.02f; // the backglass file's ReelRollingInterval; four to a digit
 	const int Replays[] = {52000, 70000}; // Replay1Table(1), Replay2Table(1); the third is out of reach (999000)
 
 	struct Lamp
@@ -54,6 +55,12 @@ namespace
 	bool DrainPending;
 	int MotorTimer, BonusTimer, HoleTimer, DelayTimer, SoundTimer, TiltTimer;
 	int TiltCount;
+
+	struct Reel
+	{
+		int Position = -1, Target = 0; // in quarters of a digit
+	} Reels[2][5];
+	int ReelTimer;
 
 	void Play(const char* name)
 	{
@@ -127,6 +134,29 @@ namespace
 			it->second->SpriteSet(index);
 	}
 
+	void ShowReel(int player, int k)
+	{
+		Picture("Reel" + std::to_string(player + 1) + "_" + std::to_string(k), Reels[player][k].Position);
+	}
+
+	void TurnReels(int, void*) // a quarter of a digit at a time
+	{
+		ReelTimer = 0;
+		bool turning = false;
+		for (int player = 0; player < 2; player++)
+			for (int k = 0; k < 5; k++)
+			{
+				auto& reel = Reels[player][k];
+				if (reel.Position == reel.Target)
+					continue;
+				reel.Position = reel.Position < 0 ? reel.Target : (reel.Position + 1) % 40;
+				turning |= reel.Position != reel.Target;
+				ShowReel(player, k);
+			}
+		if (turning)
+			Start(ReelTimer, ReelTick, TurnReels);
+	}
+
 	int PlayerScore(int player)
 	{
 		return player == Table->CurrentPlayer ? Table->CurScore : Table->PlayerScores[player].Score;
@@ -144,10 +174,12 @@ namespace
 			// five reels: they turn over at 100,000
 			auto score = PlayerScore(player) % 100000;
 			for (int k = 4; k >= 0; k--, score /= 10)
-				Picture("Reel" + std::to_string(player + 1) + "_" + std::to_string(k), score % 10);
+				Reels[player][k].Target = score % 10 * 4;
 			Picture("PlayerUp" + std::to_string(player + 1), InProgress && Table->CurrentPlayer == player ? 0 : -1);
 			Picture("CanPlay" + std::to_string(player + 1), InProgress && Table->PlayerCount == player + 1 ? 0 : -1);
 		}
+		if (!ReelTimer)
+			TurnReels(0, nullptr);
 		Picture("BallInPlay", InProgress ? BallInPlay() - 1 : -1);
 		Picture("GameOver", InProgress ? -1 : 0);
 		Picture("Tilt", Tilted ? 0 : -1);
@@ -589,7 +621,7 @@ bool newyork::Link(TPinballTable* table)
 
 void newyork::Clear()
 {
-	for (auto id : {&MotorTimer, &BonusTimer, &HoleTimer, &DelayTimer, &SoundTimer, &TiltTimer})
+	for (auto id : {&MotorTimer, &BonusTimer, &HoleTimer, &DelayTimer, &SoundTimer, &TiltTimer, &ReelTimer})
 	{
 		if (Table)
 			Stop(*id);
@@ -600,6 +632,9 @@ void newyork::Clear()
 	Parts.clear();
 	Sounds.clear();
 	Recordings.clear();
+	for (auto& player : Reels)
+		for (auto& reel : player)
+			reel = Reel();
 	InProgress = Tilted = MotorRunning = BonusInHole = LettersDone = DropsDone = ShootAgain = DrainPending = false;
 	BumpersLit = true;
 	QueuedScore = MotorMode = MotorPosition = BonusCounter = BonusCountdown = BonusStepper = 0;

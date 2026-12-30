@@ -22,6 +22,7 @@ neither the .vpx nor the converted files go into this repository.
 - The file's name field "New York (Gottlieb 1976)" selects the picture sizes 640x480, 1024x768 and 1440x1080.
 
 ## Differences from the Visual Pinball table (APPROXIMATION)
+- The backglass file holds the glass unlit; it is lit here by an even set of soft lamps. The ball's steel look is drawn by the converter.
 - Scale: 1 VP unit = 0.012. Gravity, bumper and hole kicks are VP's values at that scale; the flippers' and plunger's
   strengths, the elasticities and the drag (Space Cadet's 0.2) are set by feel.
 - The plunger rests about 50 units higher than the table's, so its tip can be seen pushing the ball.

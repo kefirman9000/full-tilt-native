@@ -736,6 +736,9 @@ static SDL_Texture* ApplyTrails(SDL_Texture* table, int w, int h)
 static SDL_Texture *GlowSmall = nullptr, *GlowBright = nullptr, *GlowBlur = nullptr;
 static int GlowSmallW = 0, GlowSmallH = 0, GlowBrightW = 0, GlowBrightH = 0, GlowBlurW = 0, GlowBlurH = 0;
 
+static SDL_Texture* MakeOverlay(Uint32 (*pixel)(float x, float y));
+static float SmoothStep(float a, float b, float x);
+
 static void DrawGlow(SDL_Texture* table, int w, int h, const SDL_Rect& dst)
 {
 	auto level = options::Options.Glow.V;
@@ -788,6 +791,30 @@ static void DrawGlow(SDL_Texture* table, int w, int h, const SDL_Rect& dst)
 			SDL_SetRenderDrawColor(r, 0, 0, 0, 255);
 			SDL_RenderClear(r);
 			SDL_SetRenderDrawColor(r, 255, 255, 255, 255);
+			static SDL_Texture* soft = nullptr;
+			if (pb::NewYorkTable && !soft)
+				soft = MakeOverlay([](float x, float y) -> Uint32
+				{
+					float dx = (x - 0.5f) * 2, dy = (y - 0.5f) * 2;
+					float a = 1 - SmoothStep(0.55f, 1.0f, std::sqrt(dx * dx + dy * dy));
+					return static_cast<Uint32>(a * 255) << 24 | 0xFFFFFFu;
+				});
+			if (pb::NewYorkTable && soft)
+			{
+				// its lamps' pictures hold the light around them too: round, fading masks, or the boxes would show
+				SDL_SetTextureBlendMode(soft, SDL_BLENDMODE_BLEND);
+				SDL_SetTextureColorMod(soft, 255, 255, 255);
+				for (auto& box : keep)
+					SDL_RenderCopy(r, soft, nullptr, &box);
+				SDL_SetTextureColorMod(soft, 0, 0, 0);
+				for (auto& box : cut)
+				{
+					SDL_Rect around{box.x - box.w / 4, box.y - box.h / 4, box.w + box.w / 2, box.h + box.h / 2};
+					SDL_RenderCopy(r, soft, nullptr, &around);
+				}
+				keep.clear();
+				cut.clear();
+			}
 			if (!keep.empty())
 				SDL_RenderFillRects(r, keep.data(), static_cast<int>(keep.size()));
 			SDL_SetRenderDrawColor(r, 0, 0, 0, 255);
@@ -1007,6 +1034,15 @@ static const ColorRgba* ApplyBallShadows(gdrv_bitmap8* screen)
 	{
 		if (!ball || ball->DeleteFlag || !ball->Bmp || ball->BmpRect.Width <= 0)
 			continue;
+		// New York's flat view: the playfield just in front of the ball is up to half a radius nearer than its middle
+		int front = 0;
+		if (pb::NewYorkTable)
+		{
+			float radius = 25 * 0.012f; // the ball's, as in vpx/build_newyork.py
+			vector3 middle{}, nearer{};
+			nearer.Y = radius * 0.9f;
+			front = std::max(0, proj::NormalizeDepth(proj::z_distance(middle)) - proj::NormalizeDepth(proj::z_distance(nearer)));
+		}
 		auto& r = ball->BmpRect;
 		float d = static_cast<float>(std::max(r.Width, r.Height));
 		float cx = r.XPosition + r.Width * 0.5f, cy = r.YPosition + r.Height * 0.5f;
@@ -1019,7 +1055,7 @@ static const ColorRgba* ApplyBallShadows(gdrv_bitmap8* screen)
 				float outside = OutsideBall(px, py);
 				if (outside <= 0)
 					continue; // the ball itself
-				if (z->ZPtr1[static_cast<size_t>(y) * z->Stride + x] <= ball->Depth)
+				if (z->ZPtr1[static_cast<size_t>(y) * z->Stride + x] <= ball->Depth - front)
 					continue; // something nearer covers this spot: the ball would be hidden here, so is its shadow
 				float sx = px - 0.34f, sy = py - 0.44f;
 				float shade = 0.62f * (1 - SmoothStep(0.22f, 0.66f, std::sqrt(sx * sx + sy * sy))) * outside;
@@ -1089,7 +1125,8 @@ static void DrawLightPools(const SDL_Rect& dst)
 		if (!count)
 			continue; // lamp not lit right now (only dark pixels)
 		// big sprites (bumper caps) would flood the table: cap the lamp size the pool is based on
-		float size = std::min(std::max(r.Width, r.Height), 22) * (level == 1 ? 2.6f : 3.3f);
+		int largest = pb::NewYorkTable ? 22 * screen->Width / 900 : 22;
+		float size = std::min(std::max(r.Width, r.Height), largest) * (level == 1 ? 2.6f : 3.3f);
 		float cx = dst.x + (r.XPosition + r.Width * 0.5f) * sx, cy = dst.y + (r.YPosition + r.Height * 0.5f) * sy;
 		SDL_Rect area{static_cast<int>(cx - size * sx / 2), static_cast<int>(cy - size * sy / 2),
 		              static_cast<int>(size * sx), static_cast<int>(size * sy)};

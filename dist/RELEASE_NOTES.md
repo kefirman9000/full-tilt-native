@@ -6,6 +6,10 @@
 
 **Game data is not included.** Copy your original game folders into `Put game files here` and start `FullTiltPinball.exe`: tables are found and sorted automatically.
 
+**Next: New York's looks**
+- The backglass is lit, its score reels roll from digit to digit, the ball looks like polished steel, and the lamps'
+  glow is round (it ended in square edges); the ball's shadow is no longer cut off. Needs a new conversion of the table (`vpx/build_newyork.py`).
+
 **New in 0.15.0: New York (Gottlieb, 1976)**
 - A new table: the two-player add-a-ball electromechanical New York, converted from its Visual Pinball X
   table (`vpx/build_newyork.py` makes the data file from your copy of the .vpx and .directb2s; neither is included).
