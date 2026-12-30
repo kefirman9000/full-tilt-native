@@ -58,7 +58,8 @@ Differences and guesses (APPROXIMATION):
 - On ramps, wire guides and in the subway a ball is moved along the middle line with the table's slope and gravity; it
   does not touch their sides, and balls on them do not meet.
 - The chair's and the swamp's kicks come out at a set speed with some spread; the table turns them by collisions.
-- Flipper, plunger and slingshot strengths, elasticities: by feel, as for New York.
+- Flipper, plunger and bumper strengths, elasticities: by feel and by measuring, as for New York; `addams.cpp` sets the
+  flippers and slingshots, `TBumper.cpp` the bumpers of all converted tables.
 - The tilt bob touches when two nudges come within 0.6 s; warnings and tilt are the program's.
 - The general illumination does not dim, flashers and lamps are either on or off, and where two lights overlap the later
   one's picture covers the other's.

@@ -6,6 +6,11 @@
 
 **Game data is not included.** Copy your original game folders into `Put game files here` and start `FullTiltPinball.exe`: tables are found and sorted automatically.
 
+**New in 0.16.1: gentler bumpers**
+- New York and The Addams Family: the bumpers throw the ball less hard.
+- The Addams Family: the slingshots kick much less hard, and the flippers are stronger, so good shots make the ramps.
+- No new conversion of the tables is needed.
+
 **New in 0.16.0: The Addams Family (Bally, 1992)**
 - A new table with its real rules: the engine runs the machine's own program, with its dot matrix display, music and
   speech, mansion rooms, three-ball multiball, the bookcase, Thing's hand and The Power's magnets. One to four players.

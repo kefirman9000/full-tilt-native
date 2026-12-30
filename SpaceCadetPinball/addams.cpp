@@ -16,6 +16,7 @@
 #include "TBall.h"
 #include "TDrain.h"
 #include "TFlipper.h"
+#include "TFlipperEdge.h"
 #include "TLight.h"
 #include "TPinballTable.h"
 #include "TPlunger.h"
@@ -1040,6 +1041,17 @@ bool addams::Link(TPinballTable* table)
 			Sounds[name] = loader::get_sound_id(group);
 	for (auto rail : Rails)
 		Measure(*rail);
+
+	// Strengths set here, so that tables converted before get them too. The flippers by measuring (APPROXIMATION): a good
+	// shot must climb the ramps; the upper two are weaker, as their Strength in the table (2800 to 3500)
+	const std::pair<const char*, float> flippers[] = {{"LeftFlipper", 1.8f}, {"RightFlipper", 1.8f}, {"Flipper1", 1.5f}, {"Flipper2", 1.5f}};
+	for (auto& flipper : flippers)
+		if (auto part = dynamic_cast<TFlipper*>(Parts[flipper.first]))
+			part->FlipperEdge->CollisionMult = flipper.second;
+	// Slingshot force 50: Visual Pinball gives half of it in the middle and less towards the ends; about 17 on average
+	for (auto name : {"LeftSlingShot", "RightSlingShot"})
+		if (auto part = dynamic_cast<TCollisionComponent*>(Parts[name]))
+			part->Boost = 17 * vpx_rules::VpSpeed;
 
 	// light beams, closed while nothing breaks them: in front of the bookcase and at both ends of the hand's way. Found by
 	// trying: only so does the program answer to the bookcase's letters and send the hand out for a ball

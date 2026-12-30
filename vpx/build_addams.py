@@ -216,7 +216,7 @@ class Builder(TableBuilder):
         still('Ramp16', self.ribbon(items['Ramp16'].outline(closed=False), 2), metal)
         still('Ramp10', self.ribbon(items['Ramp10'].outline(closed=False), 2), metal)
 
-        sling = d.kicker(401, 4.0, 402, 42, 406, snd['sling'])  # by feel
+        sling = d.kicker(401, 4.0, 402, 20.4, 406, snd['sling'])  # see addams.cpp, which sets it again, as the flippers' strength
         for name in ('LeftSlingShot', 'RightSlingShot'):
             self.part(1000, name, wall(self.solid_wall(items[name].outline(step=14))), attributes=(300, rubber, 400, sling))
 
@@ -267,7 +267,7 @@ class Builder(TableBuilder):
                 tips.append((*self.world(tip), item.f('ENDR') * SCALE))
             s = 'l' if kind == 1003 else 'r'
             self.part(kind, name, floats(800, *self.world([x, y]), item.f('BASR') * SCALE), floats(801, *tips[0]),
-                      floats(802, *tips[1]), floats(803, 1.35), floats(804, 20.0), floats(805, 9.0),
+                      floats(802, *tips[1]), floats(803, 1.8 if name in ('LeftFlipper', 'RightFlipper') else 1.5), floats(804, 20.0), floats(805, 9.0),
                       attributes=(300, rubber_flip, 1100, snd['flipup_' + s], 1101, snd['flipdown_' + s]), states=states)
 
         self.moving_parts()

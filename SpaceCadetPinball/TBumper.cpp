@@ -22,6 +22,10 @@ TBumper::TBumper(TPinballTable* table, int groupIndex) : TCollisionComponent(tab
 	SoundIndex4 = visual.SoundIndex4;
 	SoundIndex3 = visual.SoundIndex3;
 	OriginalThreshold = Threshold;
+	// The converters gave the bumpers rubber's 0.78 beside their kick: between them the ball went faster and faster. The
+	// user (2026-12-30): a little too powerful, on both converted tables. By feel: Visual Pinball's own 0.3 was too dull here
+	if (pb::VpxTable)
+		Elasticity = 0.65f;
 	if (pb::FT2Table)
 	{
 		auto mode = loader::query_float_attribute(groupIndex, 0, 1801);
