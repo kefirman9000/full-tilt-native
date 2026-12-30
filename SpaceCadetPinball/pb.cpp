@@ -411,7 +411,11 @@ void pb::frame(float dtMilliSec, bool composite)
 	time_ticks_remainder = dtMilliSec - static_cast<float>(dtWhole);
 	time_ticks += dtWhole;
 
-	if (nudge::nudged_left || nudge::nudged_right || nudge::nudged_up)
+	if (NewYorkTable)
+	{
+		nudge::nudge_count = 0.0f; // it counts the nudges itself (newyork::Nudged)
+	}
+	else if (nudge::nudged_left || nudge::nudged_right || nudge::nudged_up)
 	{
 		nudge::nudge_count = dtSec * 4.0f + nudge::nudge_count;
 	}

@@ -1,5 +1,6 @@
 ﻿#include "pch.h"
 #include "loader.h"
+#include "newyork.h"
 #include "GroupData.h"
 #include "TPinballComponent.h"
 #include "pb.h"
@@ -364,6 +365,8 @@ float loader::play_sound(int soundIndex, TPinballComponent *soundSource, const c
 {
 	if (soundIndex <= 0)
 		return 0.0;
+	if (pb::NewYorkTable)
+		soundIndex = newyork::Recording(soundIndex, soundSource);
 	Sound::PlaySound(sound_list[soundIndex].WavePtr, pb::time_ticks, soundSource, info);
 	return sound_list[soundIndex].Duration;
 }

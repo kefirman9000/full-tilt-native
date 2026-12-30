@@ -136,6 +136,20 @@ static bool IsTableData(const fs::path& file)
 	return std::strncmp(header, "PARTOUT", 7) == 0;
 }
 
+static bool SameContents(const fs::path& one, const fs::path& two)
+{
+	std::ifstream a(one, std::ios::binary), b(two, std::ios::binary);
+	std::vector<char> x(1 << 16), y(1 << 16);
+	while (a && b)
+	{
+		a.read(x.data(), x.size());
+		b.read(y.data(), y.size());
+		if (a.gcount() != b.gcount() || std::memcmp(x.data(), y.data(), static_cast<size_t>(a.gcount())) != 0)
+			return false;
+	}
+	return a.eof() && b.eof();
+}
+
 // Full Tilt 1 icons say they use 257 colours, which image loaders reject; fix that in the copy.
 static void CopyIcon(const fs::path& from, const fs::path& to)
 {
@@ -700,6 +714,8 @@ static int ImportGameFiles(const fs::path& dropDir, const fs::path& tablesDir, s
 		auto stem = dat.stem().string();
 		auto target = tablesDir / (known ? known->Folder : stem);
 		auto targetDat = target / dat.filename();
+		// made by vpx/build_newyork.py: a newer conversion has the same size, and its sounds replace the old ones
+		bool converted = datName == "NEWYORK.DAT";
 		{
 			// The table's own program (DRAGON.EXE next to DRAGON.DAT ...): the engine reads the table's texts and,
 			// for recovered rules, its rule data from it. Also added to tables imported before this was copied.
@@ -707,7 +723,8 @@ static int ImportGameFiles(const fs::path& dropDir, const fs::path& tablesDir, s
 			if (!exe.empty() && fs::exists(target, ec) && FindFileCI(target, stem + ".EXE").empty())
 				fs::copy_file(exe, target / exe.filename(), fs::copy_options::skip_existing, ec);
 		}
-		if (fs::exists(targetDat, ec) && fs::file_size(targetDat, ec) == fs::file_size(dat, ec))
+		if (fs::exists(targetDat, ec) && fs::file_size(targetDat, ec) == fs::file_size(dat, ec) &&
+			(!converted || SameContents(dat, targetDat)))
 			continue; // already imported
 
 		fs::create_directories(target, ec);
@@ -717,7 +734,8 @@ static int ImportGameFiles(const fs::path& dropDir, const fs::path& tablesDir, s
 			auto name = Upper(sibling.path().filename().string());
 			if (sibling.is_directory(ec) && name == "SOUND")
 				fs::copy(sibling.path(), target / sibling.path().filename(),
-				         fs::copy_options::recursive | fs::copy_options::skip_existing, ec);
+				         fs::copy_options::recursive |
+				         (converted ? fs::copy_options::overwrite_existing : fs::copy_options::skip_existing), ec);
 			else if (sibling.is_regular_file(ec) && name == Upper(stem) + ".BMP")
 				CopyIcon(sibling.path(), target / "icon.bmp");
 			else if (sibling.is_regular_file(ec) && name == Upper(stem) + ".EXE")

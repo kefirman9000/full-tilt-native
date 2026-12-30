@@ -47,7 +47,19 @@ SOUNDS = {
     'chime10': ('SJ_Chime_10a', 0.8), 'chime100': ('SJ_Chime_100a', 0.8), 'chime1000': ('SJ_Chime_1000a', 0.8),
     'chime10b': ('SJ_Chime_10b', 0.8), 'chime100b': ('SJ_Chime_100b', 0.8), 'chime1000b': ('SJ_Chime_1000b', 0.8),
     'bonus': ('BonusRelays1', 0.6), 'knocker': ('Knocker_1', 0.9), 'rubber': ('Rubber_1', 0.35),
-    'wood': ('Wall_Hit_1', 0.3), 'metal': ('Metal_Touch_1', 0.3), 'gate': ('Gate_FastTrigger_1', 0.4)}
+    'wood': ('Wall_Hit_1', 0.3), 'metal': ('Metal_Touch_1', 0.3), 'gate': ('Gate_FastTrigger_1', 0.4),
+    'nudge': ('Nudge_1', 0.6)}
+# how many recordings the script picks from at random; the further ones become snd_NAME_2, snd_NAME_3 ...
+VARIANTS = {'flipup_l': 9, 'flipup_r': 9, 'flipdown_l': 7, 'flipdown_r': 8, 'bumper1': 5, 'bumper2': 5, 'bumper3': 5,
+            'feed': 7, 'drain': 11, 'saucer_in': 2, 'target': 6, 'targetreset': 6, 'rubber': 9, 'metal': 13, 'wood': 9, 'gate': 2,
+            'nudge': 2}
+for _name, _count in VARIANTS.items():
+    _source, _loud = SOUNDS[_name]
+    _stem = _source.rstrip('0123456789')
+    _others = [n for n in range(1, _count + 1) if n != int(_source[len(_stem):])]
+    for _k, _n in enumerate(_others):
+        _zero = '0' if _name.startswith('flipup') else ''
+        SOUNDS['%s_%d' % (_name, _k + 2)] = ('%s%s%d' % (_stem, _zero, _n), _loud)
 
 
 def curve(c, power):
@@ -490,6 +502,11 @@ class Builder:
         d.add([value(200), label('table_objects'), shorts(1025, *[k for pair in self.objects for k in pair])])
         # the launcher's card picture
         glass = Image.fromarray((np.clip(self.glass[:, :, :3], 0, 1) * 255).astype(np.uint8))
+        strip = self.table.image('Gottlieb_Reel')
+        zero = Image.fromarray((np.clip(strip[:, :strip.shape[1] // 10, :3], 0, 1) * 255).astype(np.uint8)).resize((112, 160), Image.LANCZOS)
+        for top_y in (412, 873):
+            for k in range(5):
+                glass.paste(zero, (1345 + k * 128 + (14 if k > 1 else 0), top_y))
         glass.crop((0, 300, 2048, 1836)).resize((320, 240), Image.LANCZOS).save(os.path.join(self.out, 'NEWYORK.BMP'))
         d.write(os.path.join(self.out, 'NEWYORK.DAT'))
         print('%d groups, %d objects' % (len(d.groups), len(self.objects)))

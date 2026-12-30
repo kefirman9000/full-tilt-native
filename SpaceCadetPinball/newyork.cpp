@@ -9,6 +9,7 @@
 #include "loader.h"
 #include "pb.h"
 #include "timer.h"
+#include "TBall.h"
 #include "TLight.h"
 #include "TLightGroup.h"
 #include "TPinballComponent.h"
@@ -17,7 +18,10 @@
 #include "TPopupTarget.h"
 #include "TTextBox.h"
 
+#include <cstdlib>
 #include <map>
+#include <string>
+#include <vector>
 
 namespace
 {
@@ -37,6 +41,7 @@ namespace
 	std::map<std::string, Lamp> Lamps;
 	std::map<std::string, TPinballComponent*> Parts;
 	std::map<std::string, int> Sounds;
+	std::map<int, std::vector<int>> Recordings; // sound -> all its recordings
 
 	bool InProgress, Tilted, BumpersLit;
 	int QueuedScore, MotorMode, MotorPosition;
@@ -47,7 +52,8 @@ namespace
 	bool LettersDone, DropsDone, ShootAgain;
 	int LeftTargets, RightTargets;
 	bool DrainPending;
-	int MotorTimer, BonusTimer, HoleTimer, DelayTimer, SoundTimer;
+	int MotorTimer, BonusTimer, HoleTimer, DelayTimer, SoundTimer, TiltTimer;
+	int TiltCount;
 
 	void Play(const char* name)
 	{
@@ -319,6 +325,8 @@ namespace
 		BonusMultiplier = BallInPlay() == BallsPerGame ? 2 : 1;
 		Set("DoubleBonus", BonusMultiplier == 2);
 		Tilted = DrainPending = false;
+		Stop(TiltTimer);
+		TiltCount = 0;
 		if (Table->TiltLockFlag)
 			Table->Message(MessageCode::ClearTiltLock, 0.0f);
 		Bumpers(true);
@@ -520,7 +528,7 @@ namespace
 		Table->PlayerCount = std::min(Table->PlayerCount, 2);
 		// the engine's own light show is not this machine's
 		Table->LightGroup->Message(MessageCode::TLightGroupReset, 0.0f);
-		for (auto id : {&BonusTimer, &HoleTimer, &DelayTimer, &SoundTimer})
+		for (auto id : {&BonusTimer, &HoleTimer, &DelayTimer, &SoundTimer, &TiltTimer})
 			Stop(*id);
 		InProgress = true;
 		Note("new game, players " + std::to_string(Table->PlayerCount));
@@ -550,11 +558,27 @@ bool newyork::Link(TPinballTable* table)
 	                  "StarLight4", "StarLight5", "Bumper1Light", "Bumper2Light", "Bumper3Light", "KickLight1"})
 		Lamps[name].WithBumpers = true;
 	for (auto name : {"snd_newball1", "snd_newball", "snd_nextplayer", "snd_gameover", "snd_drain", "snd_chime10",
-	                  "snd_chime100", "snd_chime1000", "snd_chime10b", "snd_chime100b", "snd_chime1000b", "snd_bonus", "snd_knocker"})
+	                  "snd_chime100", "snd_chime1000", "snd_chime10b", "snd_chime100b", "snd_chime1000b", "snd_bonus", "snd_knocker",
+	                  "snd_nudge", "snd_wood"})
 	{
 		auto group = loader::query_handle(name);
 		if (group > 0)
 			Sounds[name] = loader::get_sound_id(group);
+	}
+	// the script picks a recording at random (snd_drain, snd_drain_2, snd_drain_3 ...)
+	for (auto name : {"flipup_l", "flipup_r", "flipdown_l", "flipdown_r", "bumper1", "bumper2", "bumper3", "feed", "drain",
+	                  "saucer_in", "target", "targetreset", "rubber", "metal", "wood", "gate", "nudge"})
+	{
+		std::vector<int> all;
+		for (int n = 1; n < 20; n++)
+		{
+			auto group = loader::query_handle((std::string("snd_") + name + (n > 1 ? "_" + std::to_string(n) : "")).c_str());
+			if (group <= 0)
+				break;
+			all.push_back(loader::get_sound_id(group));
+		}
+		if (all.size() > 1)
+			Recordings[all[0]] = all;
 	}
 	for (auto& lamp : Lamps)
 		if (!lamp.second.Light)
@@ -565,7 +589,7 @@ bool newyork::Link(TPinballTable* table)
 
 void newyork::Clear()
 {
-	for (auto id : {&MotorTimer, &BonusTimer, &HoleTimer, &DelayTimer, &SoundTimer})
+	for (auto id : {&MotorTimer, &BonusTimer, &HoleTimer, &DelayTimer, &SoundTimer, &TiltTimer})
 	{
 		if (Table)
 			Stop(*id);
@@ -575,11 +599,50 @@ void newyork::Clear()
 	Lamps.clear();
 	Parts.clear();
 	Sounds.clear();
+	Recordings.clear();
 	InProgress = Tilted = MotorRunning = BonusInHole = LettersDone = DropsDone = ShootAgain = DrainPending = false;
 	BumpersLit = true;
 	QueuedScore = MotorMode = MotorPosition = BonusCounter = BonusCountdown = BonusStepper = 0;
 	LeftTargets = RightTargets = AlternatingRelay = 0;
 	BonusMultiplier = 1;
+}
+
+int newyork::Recording(int soundIndex, TPinballComponent* source)
+{
+	auto it = Recordings.find(soundIndex);
+	if (it == Recordings.end())
+		return soundIndex;
+	auto& all = it->second;
+	auto ball = dynamic_cast<TBall*>(source);
+	auto wood = Sounds.find("snd_wood");
+	if (ball && wood != Sounds.end() && wood->second == soundIndex && all.size() == 9)
+	{
+		// RandomSoundWall: Wall_Hit_1-9 by the ball's speed, in Visual Pinball's units per 10 ms
+		auto speed = ball->Speed / (0.012f * 100.0f);
+		static const int hard[] = {1, 2, 5, 7, 9}, medium[] = {3, 4, 6, 8}, soft[] = {4, 6, 8};
+		auto n = speed > 16 ? hard[std::rand() % 5] : speed >= 6 ? medium[std::rand() % 4] : soft[std::rand() % 3];
+		return all[n - 1];
+	}
+	return all[std::rand() % all.size()];
+}
+
+static void TiltTimerExpired(int, void*) // TiltTimer_Timer
+{
+	TiltTimer = 0;
+	if (TiltCount > 0 && --TiltCount > 0)
+		Start(TiltTimer, 0.5f, TiltTimerExpired);
+}
+
+void newyork::Nudged() // SoundNudgeLeft, SoundNudgeRight, SoundNudgeCenter, TiltIt
+{
+	if (!Table)
+		return;
+	Play("snd_nudge");
+	Note("nudge");
+	if (++TiltCount == 3 && InProgress)
+		Table->tilt(pb::time_now); // SetTiltLock comes back to TableHandler
+	else
+		Start(TiltTimer, 0.5f, TiltTimerExpired);
 }
 
 bool newyork::Handle(MessageCode code, TPinballComponent* cmp)
@@ -631,6 +694,7 @@ bool newyork::TableHandler(MessageCode code)
 		break;
 	case MessageCode::SetTiltLock: // TiltIt
 		Tilted = true;
+		Note("tilt");
 		ShowLamps(true);
 		ShowBackglass();
 		break;

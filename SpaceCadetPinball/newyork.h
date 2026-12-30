@@ -12,5 +12,7 @@ namespace newyork
 	bool Link(TPinballTable* table);
 	void Clear();
 	bool Handle(MessageCode code, TPinballComponent* cmp); // a part's event
+	int Recording(int soundIndex, TPinballComponent* source); // one of the recordings of a sound, at random
+	void Nudged();
 	bool TableHandler(MessageCode code);                   // the table's own messages
 }

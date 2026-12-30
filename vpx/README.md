@@ -25,4 +25,5 @@ neither the .vpx nor the converted files go into this repository.
 - Scale: 1 VP unit = 0.012. Gravity, bumper and hole kicks are VP's values at that scale; the flippers' and plunger's
   strengths, the elasticities and the drag (Space Cadet's 0.2) are set by feel.
 - The plunger rests about 50 units higher than the table's, so its tip can be seen pushing the ball.
-- One sound for each event where the table picks among several; free play (no credits).
+- The table picks among several recordings of most events, as the script does, but their loudness does not follow the
+  ball's speed; free play (no credits).

@@ -1176,6 +1176,13 @@ void control::UnstuckBall(TBall& ball, int dt)
 			if (haveRest && dx * dx + dy * dy < ball.Radius * ball.Radius * 2.25f)
 				return;
 		}
+		// New York's ball waits on the plunger until it is launched
+		if (pb::NewYorkTable && TableG->Plunger)
+		{
+			auto dx = ball.Position.X - TableG->PlungerPosition.X, dy = ball.Position.Y - TableG->PlungerPosition.Y;
+			if (std::abs(dx) < ball.Radius * 1.5f && std::abs(dy) < ball.Radius * 5.0f)
+				return;
+		}
 		if (pb::DevDebug)
 			fprintf(stderr, "FT2DBG unstuck ball at %.2f %.2f counter %d\n", ball.Position.X, ball.Position.Y, ball.StuckCounter);
 		if (ball.StuckCounter <= 20 || !TableG->Plunger)
