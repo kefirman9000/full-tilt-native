@@ -45,6 +45,7 @@ SOUNDS = {
     'drain': ('Drain_1', 0.8), 'saucer_in': ('Saucer_Enter_1', 0.8), 'saucer_out': ('Saucer_Kick', 0.9),
     'target': ('Drop_Target_Down_1', 0.9), 'targetreset': ('Drop_Target_Reset_1', 0.8), 'rollover': ('sensor', 0.5),
     'chime10': ('SJ_Chime_10a', 0.8), 'chime100': ('SJ_Chime_100a', 0.8), 'chime1000': ('SJ_Chime_1000a', 0.8),
+    'chime10b': ('SJ_Chime_10b', 0.8), 'chime100b': ('SJ_Chime_100b', 0.8), 'chime1000b': ('SJ_Chime_1000b', 0.8),
     'bonus': ('BonusRelays1', 0.6), 'knocker': ('Knocker_1', 0.9), 'rubber': ('Rubber_1', 0.35),
     'wood': ('Wall_Hit_1', 0.3), 'metal': ('Metal_Touch_1', 0.3), 'gate': ('Gate_FastTrigger_1', 0.4)}
 
@@ -448,7 +449,7 @@ class Builder:
             s = 'l' if side > 0 else 'r'
             rubber_flip = d.material(0.95, 0.70)
             self.part(kind, name, floats(800, *self.world([x, y]), item.f('BASR') * SCALE), floats(801, *tips[0]),
-                      floats(802, *tips[1]), floats(803, 1.05), floats(804, 20.0), floats(805, 9.0),
+                      floats(802, *tips[1]), floats(803, 1.2), floats(804, 20.0), floats(805, 9.0),
                       attributes=(300, rubber_flip, 1100, snd['flipup_' + s], 1101, snd['flipdown_' + s]), states=states)
 
         # plunger: its tip rests at y 1640, in sight above the lane's cover (the original's is under it)

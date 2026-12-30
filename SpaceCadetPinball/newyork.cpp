@@ -46,7 +46,6 @@ namespace
 	int AlternatingRelay;
 	bool LettersDone, DropsDone, ShootAgain;
 	int LeftTargets, RightTargets;
-	int Chime;
 	bool DrainPending;
 	int MotorTimer, BonusTimer, HoleTimer, DelayTimer, SoundTimer;
 
@@ -180,7 +179,10 @@ namespace
 
 	void PlayChime(int value)
 	{
-		Play(value == 10 ? "snd_chime10" : value == 100 ? "snd_chime100" : "snd_chime1000");
+		// two recordings of each, in turn
+		static std::map<int, bool> second;
+		second[value] = !second[value];
+		Play(("snd_chime" + std::to_string(value) + (second[value] ? "" : "b")).c_str());
 	}
 
 	void AddScore(int points) // AddScore2
@@ -548,7 +550,7 @@ bool newyork::Link(TPinballTable* table)
 	                  "StarLight4", "StarLight5", "Bumper1Light", "Bumper2Light", "Bumper3Light", "KickLight1"})
 		Lamps[name].WithBumpers = true;
 	for (auto name : {"snd_newball1", "snd_newball", "snd_nextplayer", "snd_gameover", "snd_drain", "snd_chime10",
-	                  "snd_chime100", "snd_chime1000", "snd_bonus", "snd_knocker"})
+	                  "snd_chime100", "snd_chime1000", "snd_chime10b", "snd_chime100b", "snd_chime1000b", "snd_bonus", "snd_knocker"})
 	{
 		auto group = loader::query_handle(name);
 		if (group > 0)

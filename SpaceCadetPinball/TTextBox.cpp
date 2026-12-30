@@ -175,7 +175,15 @@ void TTextBox::DrawImGui()
 	snprintf(windowName, sizeof(windowName), "TTextBox_%p", static_cast<void*>(this));
 	if (ImGui::Begin(windowName, nullptr, window_flags))
 	{
-		ImGui::SetWindowFontScale(fullscrn::GetScreenToPinballRatio());
+		auto fontScale = fullscrn::GetScreenToPinballRatio();
+		if (pb::NewYorkTable) // its picture is larger than the font is made for
+			fontScale *= static_cast<float>(fullscrn::resolution_array[fullscrn::GetResolution()].TableWidth) / 640.0f;
+		ImGui::SetWindowFontScale(fontScale);
+		if (pb::NewYorkTable)
+		{
+			auto size = ImGui::CalcTextSize(CurrentMessage->Text);
+			ImGui::SetCursorPos(ImVec2(std::max(0.0f, (rect.w - size.x) / 2), std::max(0.0f, (rect.h - size.y) / 2)));
+		}
 
 		// ToDo: centered text in FT
 		ImGui::PushStyleColor(ImGuiCol_Text, pb::TextBoxColor);

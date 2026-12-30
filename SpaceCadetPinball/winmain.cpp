@@ -302,6 +302,17 @@ int winmain::WinMain(LPCSTR lpCmdLine)
 		{
 			auto resInfo = &fullscrn::resolution_array[fullscrn::GetResolution()];
 			SDL_SetWindowSize(MainWindow, resInfo->TableWidth, resInfo->TableHeight);
+			// New York's largest picture is 1440x1080: keep the whole table on a smaller screen
+			SDL_Rect usable{};
+			if (pb::NewYorkTable && SDL_GetDisplayUsableBounds(0, &usable) == 0)
+			{
+				const int frame = 40; // title bar and borders, not known before the window is shown
+				auto fit = std::min({1.0f, static_cast<float>(usable.w - 16) / resInfo->TableWidth,
+				                     static_cast<float>(usable.h - frame) / resInfo->TableHeight});
+				auto w = static_cast<int>(resInfo->TableWidth * fit), h = static_cast<int>(resInfo->TableHeight * fit);
+				SDL_SetWindowSize(MainWindow, w, h);
+				SDL_SetWindowPosition(MainWindow, usable.x + (usable.w - w) / 2, usable.y + frame - 8);
+			}
 			if (HasHandover)
 			{
 				SDL_SetWindowSize(MainWindow, HandoverW, HandoverH);
@@ -974,7 +985,7 @@ void winmain::RenderUi()
 					break;
 				}
 
-				auto maxResText = pb::get_rc_string(resolutionStringId);
+				auto maxResText = pb::NewYorkTable ? "Use Maximum Resolution (1440 x 1080)" : pb::get_rc_string(resolutionStringId);
 				if (ImGui::MenuItem(maxResText, nullptr, Options.Resolution == -1))
 				{
 					options::toggle(Menu1::MaximumResolution);
