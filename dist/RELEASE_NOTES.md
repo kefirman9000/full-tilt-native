@@ -9,6 +9,8 @@
 **New in 0.16.1: gentler bumpers**
 - New York and The Addams Family: the bumpers throw the ball less hard.
 - The Addams Family: the slingshots kick much less hard, and the flippers are stronger, so good shots make the ramps.
+- Options > Graphics > 1995 Look: the coarse 640 x 480 choice is replaced by a finer one (960 x 720) that is smoothed
+  before the dithering. It shows at the largest table resolution.
 - No new conversion of the tables is needed.
 
 **New in 0.16.0: The Addams Family (Bally, 1992)**

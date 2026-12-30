@@ -129,6 +129,61 @@ namespace
 		return true;
 	}
 
+	struct Share // which pixels of the old size a pixel of the new one covers, in 1/256
+	{
+		int First, Weight[3];
+	};
+
+	std::vector<Share> Shares(int from, int to)
+	{
+		std::vector<Share> shares(to);
+		for (int k = 0; k < to; k++)
+		{
+			double start = static_cast<double>(k) * from / to, end = static_cast<double>(k + 1) * from / to;
+			auto& share = shares[k];
+			share.First = static_cast<int>(start);
+			int left = 256;
+			for (int n = 0; n < 3; n++)
+			{
+				double covered = std::min(end, share.First + n + 1.0) - std::max(start, share.First + n + 0.0);
+				share.Weight[n] = covered > 1e-6 && share.First + n < from
+					                  ? std::min(left, static_cast<int>(covered / (end - start) * 256 + 0.5)) : 0;
+				left -= share.Weight[n];
+			}
+			share.Weight[0] += left;
+		}
+		return shares;
+	}
+
+	// each new pixel is the mean of what it covers; for sizes that differ by less than two times
+	void Resize(const ColorRgba* source, int width, int height, int stride, ColorRgba* out, int newWidth, int newHeight)
+	{
+		auto columns = Shares(width, newWidth), rows = Shares(height, newHeight);
+		for (int y = 0; y < newHeight; y++)
+			for (int x = 0; x < newWidth; x++)
+			{
+				auto &row = rows[y], &column = columns[x];
+				int r = 0, g = 0, b = 0;
+				for (int v = 0; v < 3; v++)
+				{
+					if (!row.Weight[v])
+						continue;
+					auto line = source + static_cast<size_t>(row.First + v) * stride + column.First;
+					for (int u = 0; u < 3; u++)
+					{
+						int weight = row.Weight[v] * column.Weight[u];
+						if (!weight)
+							continue;
+						r += line[u].GetRed() * weight;
+						g += line[u].GetGreen() * weight;
+						b += line[u].GetBlue() * weight;
+					}
+				}
+				out[static_cast<size_t>(y) * newWidth + x] =
+					ColorRgba(static_cast<uint8_t>(r >> 16), static_cast<uint8_t>(g >> 16), static_cast<uint8_t>(b >> 16), 255);
+			}
+	}
+
 	void Dither(const ColorRgba* source, int width, int height, int stride, ColorRgba* out)
 	{
 		static const int bayer[4][4] = {{0, 8, 2, 10}, {12, 4, 14, 6}, {3, 11, 1, 9}, {15, 7, 13, 5}};
@@ -161,36 +216,17 @@ ColorRgba* old_look::Apply(const ColorRgba* source, int width, int height, int s
 		}
 		MadeFor = pb::MainTable;
 	}
-	constexpr int wide = 640, high = 480;
-	if (options::Options.OldLook.V < 2 || width <= wide)
+	constexpr int wide = 960, high = 720;
+	if (options::Options.OldLook.V < 2 || width <= 1024)
 	{
 		Dither(source, width, height, stride, Out.data());
 		return Out.data();
 	}
-	// the mean of the pixels that fall into each of the 640 x 480, dithered there, then shown as blocks
+	// smoothed down first (anti-aliasing), dithered there, and brought back up with every pixel equally large
 	Small.resize(wide * high * 2);
-	for (int y = 0; y < high; y++)
-	{
-		int y0 = y * height / high, y1 = std::max((y + 1) * height / high, y0 + 1);
-		for (int x = 0; x < wide; x++)
-		{
-			int x0 = x * width / wide, x1 = std::max((x + 1) * width / wide, x0 + 1);
-			int r = 0, g = 0, b = 0, n = (y1 - y0) * (x1 - x0);
-			for (int v = y0; v < y1; v++)
-				for (int u = x0; u < x1; u++)
-				{
-					auto c = source[v * stride + u];
-					r += c.GetRed();
-					g += c.GetGreen();
-					b += c.GetBlue();
-				}
-			Small[y * wide + x] = ColorRgba(static_cast<uint8_t>(r / n), static_cast<uint8_t>(g / n), static_cast<uint8_t>(b / n), 255);
-		}
-	}
 	auto small = Small.data() + wide * high;
+	Resize(source, width, height, stride, Small.data(), wide, high);
 	Dither(Small.data(), wide, high, wide, small);
-	for (int y = 0; y < height; y++)
-		for (int x = 0; x < width; x++)
-			Out[static_cast<size_t>(y) * width + x] = small[y * high / height * wide + x * wide / width];
+	Resize(small, wide, high, wide, Out.data(), width, height);
 	return Out.data();
 }

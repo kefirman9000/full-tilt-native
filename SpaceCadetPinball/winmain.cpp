@@ -735,7 +735,7 @@ void winmain::RenderUi()
 					Options.Scanlines ^= true;
 				if (pb::VpxTable && ImGui::BeginMenu("1995 Look"))
 				{
-					static const char* const looks[] = {"Off", "256 Colors, Dithered", "256 Colors, Dithered, 640 x 480 Pixels"};
+					static const char* const looks[] = {"Off", "256 Colors, Dithered", "256 Colors, Dithered, Larger Smoothed Pixels"};
 					for (int i = 0; i < 3; i++)
 						if (ImGui::MenuItem(looks[i], nullptr, Options.OldLook.V == i))
 							Options.OldLook.V = i;
