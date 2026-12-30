@@ -1,5 +1,7 @@
 # Visual Pinball X tables on the Full Tilt engine
 
+Porting another table: read **[PORTING.md](PORTING.md)** first. `inspect_table.py` lists what is in a .vpx.
+
 `build_newyork.py` turns the Visual Pinball X table *New York (Gottlieb 1976)* into a data file for this engine:
 
     pip install numpy pillow olefile
@@ -12,6 +14,7 @@ neither the .vpx nor the converted files go into this repository.
 - `vpxfile.py` reads the .vpx (objects, curves, meshes, materials, pictures, sounds).
 - `scene.py` is a small software renderer. The engine draws a fixed picture with a depth map, as in 1995, so the 3D
   table is rendered once with the engine's own projection; moving parts and lamps become sprites over it.
+- `builder.py` (`TableBuilder`) and `parts.py` are what every converted table needs.
 - `newyork_scene.py` lists what is on the table; `build_newyork.py` adds lamps, flippers, targets, plunger, walls,
   the backglass with its reels, and the sounds; `partout.py` writes the `PARTOUT(4.0)RESOURCE` file.
 - Rules: `SpaceCadetPinball/newyork.cpp`, translated from the table's script. `FT2_DEBUG=1` logs the game's course.
@@ -19,7 +22,8 @@ neither the .vpx nor the converted files go into this repository.
 ## Additions to the engine's data format
 - Bitmap flag 8 (`bmp8Flags::TrueColor`): 4 bytes a pixel (B, G, R, A), no palette.
 - Object type 1050: a set of pictures the rules switch (score reels, backglass lamps).
-- The file's name field "New York (Gottlieb 1976)" selects the picture sizes 640x480, 1024x768 and 1440x1080.
+- The file's description field "Visual Pinball X table ..." selects the picture sizes 640x480, 1024x768 and 1440x1080
+  (`pb::VpxTable`), its name field the rules (`vpx_rules.cpp`).
 
 ## Differences from the Visual Pinball table (APPROXIMATION)
 - The steel lockdown bar and side rails come from the table's VR cabinet. The camera is lower than before (46 degrees),

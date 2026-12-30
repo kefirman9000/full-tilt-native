@@ -1,6 +1,7 @@
 #include "pch.h"
 #include "selftest.h"
 #include "pb.h"
+#include "vpx_rules.h"
 #include "ft2_alien_rules.h"
 #include "ft2_mad_rules.h"
 #include "ft1_pirates.h"
@@ -46,8 +47,10 @@ float pb::IdleTimerMs = 0;
 float pb::LastUpdateSec = 0;
 bool pb::FT2Table = false;
 bool pb::FT2FullScreen = false;
+bool pb::VpxTable = false;
+std::string pb::VpxTableName;
 bool pb::Ft1Engine = false;
-bool pb::NewYorkTable = false;
+
 std::string pb::TableFile;
 bool pb::DevDebug = getenv("FT2_DEBUG") != nullptr, pb::DevNoZ = getenv("FT2_NOZ") != nullptr,
      pb::DevFT2Drag02 = getenv("FT2_DRAG02") != nullptr;
@@ -184,13 +187,15 @@ void pb::DetectFT2Layout(const std::string& datFilePath)
 			r.TableHeight = r.ScreenHeight;
 		}
 	}
-	NewYorkTable = data.compare(21, 24, "New York (Gottlieb 1976)") == 0;
-	if (NewYorkTable)
+	// The header: signature (21 bytes), name (50), description (100); see vpx/partout.py
+	VpxTable = data.size() > 171 && data.compare(71, 22, "Visual Pinball X table") == 0;
+	VpxTableName = VpxTable ? std::string(data.substr(21, 50).c_str()) : "";
+	if (VpxTable)
 	{
 		fullscrn::resolution_array[0] = {640, 480, 640, 480, 501};
 		fullscrn::resolution_array[1] = {1024, 768, 1024, 768, 502};
 		fullscrn::resolution_array[2] = {1440, 1080, 1440, 1080, 503};
-		printf("Table layout: New York (whole picture)\n");
+		printf("Table layout: %s (converted from Visual Pinball, whole picture)\n", VpxTableName.c_str());
 		return;
 	}
 	printf("Table layout: %s\n", FT2FullScreen ? "Full Tilt 2 (full screen)" : "Space Cadet (table + side panel)");
@@ -212,7 +217,7 @@ void pb::SelectDatFile(const std::vector<const char*>& dataSearchPaths)
 	// Table from --table (set by winmain); FT2_DAT environment variable still works for development
 	const char* ft2Dat = !TableFile.empty() ? TableFile.c_str() : getenv("FT2_DAT");
 	FT2Table = ft2Dat && *ft2Dat;
-	FT2FullScreen = NewYorkTable = false;
+	FT2FullScreen = VpxTable = false;
 	if (FT2Table)
 		datFileNames[0] = ft2Dat;
 
@@ -411,9 +416,9 @@ void pb::frame(float dtMilliSec, bool composite)
 	time_ticks_remainder = dtMilliSec - static_cast<float>(dtWhole);
 	time_ticks += dtWhole;
 
-	if (NewYorkTable)
+	if (vpx_rules::CountsTilt())
 	{
-		nudge::nudge_count = 0.0f; // it counts the nudges itself (newyork::Nudged)
+		nudge::nudge_count = 0.0f;
 	}
 	else if (nudge::nudged_left || nudge::nudged_right || nudge::nudged_up)
 	{

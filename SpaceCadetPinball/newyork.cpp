@@ -17,6 +17,7 @@
 #include "TPlunger.h"
 #include "TPopupTarget.h"
 #include "TTextBox.h"
+#include "vpx_rules.h"
 
 #include <cstdlib>
 #include <map>
@@ -42,7 +43,6 @@ namespace
 	std::map<std::string, Lamp> Lamps;
 	std::map<std::string, TPinballComponent*> Parts;
 	std::map<std::string, int> Sounds;
-	std::map<int, std::vector<int>> Recordings; // sound -> all its recordings
 
 	bool InProgress, Tilted, BumpersLit;
 	int QueuedScore, MotorMode, MotorPosition;
@@ -601,21 +601,6 @@ bool newyork::Link(TPinballTable* table)
 		if (group > 0)
 			Sounds[name] = loader::get_sound_id(group);
 	}
-	// the script picks a recording at random (snd_drain, snd_drain_2, snd_drain_3 ...)
-	for (auto name : {"flipup_l", "flipup_r", "flipdown_l", "flipdown_r", "bumper1", "bumper2", "bumper3", "feed", "drain",
-	                  "saucer_in", "target", "targetreset", "rubber", "metal", "wood", "gate", "nudge"})
-	{
-		std::vector<int> all;
-		for (int n = 1; n < 20; n++)
-		{
-			auto group = loader::query_handle((std::string("snd_") + name + (n > 1 ? "_" + std::to_string(n) : "")).c_str());
-			if (group <= 0)
-				break;
-			all.push_back(loader::get_sound_id(group));
-		}
-		if (all.size() > 1)
-			Recordings[all[0]] = all;
-	}
 	for (auto& lamp : Lamps)
 		if (!lamp.second.Light)
 			ftlog::Line("New York rules: lamp missing on the table: " + lamp.first);
@@ -635,7 +620,6 @@ void newyork::Clear()
 	Lamps.clear();
 	Parts.clear();
 	Sounds.clear();
-	Recordings.clear();
 	for (auto& player : Reels)
 		for (auto& reel : player)
 			reel = Reel();
@@ -648,21 +632,18 @@ void newyork::Clear()
 
 int newyork::Recording(int soundIndex, TPinballComponent* source)
 {
-	auto it = Recordings.find(soundIndex);
-	if (it == Recordings.end())
-		return soundIndex;
-	auto& all = it->second;
+	auto all = vpx_rules::Recordings(soundIndex);
 	auto ball = dynamic_cast<TBall*>(source);
 	auto wood = Sounds.find("snd_wood");
-	if (ball && wood != Sounds.end() && wood->second == soundIndex && all.size() == 9)
+	if (all && ball && wood != Sounds.end() && wood->second == soundIndex && all->size() == 9)
 	{
 		// RandomSoundWall: Wall_Hit_1-9 by the ball's speed, in Visual Pinball's units per 10 ms
 		auto speed = ball->Speed / (0.012f * 100.0f);
 		static const int hard[] = {1, 2, 5, 7, 9}, medium[] = {3, 4, 6, 8}, soft[] = {4, 6, 8};
 		auto n = speed > 16 ? hard[std::rand() % 5] : speed >= 6 ? medium[std::rand() % 4] : soft[std::rand() % 3];
-		return all[n - 1];
+		return (*all)[n - 1];
 	}
-	return all[std::rand() % all.size()];
+	return -1; // any of them
 }
 
 static void TiltTimerExpired(int, void*) // TiltTimer_Timer

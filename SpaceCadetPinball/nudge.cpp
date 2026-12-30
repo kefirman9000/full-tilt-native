@@ -1,7 +1,7 @@
 #include "pch.h"
 #include "rumble.h"
 #include "nudge.h"
-#include "newyork.h"
+#include "vpx_rules.h"
 
 
 #include "pb.h"
@@ -67,8 +67,8 @@ void nudge::nudge_up()
 void nudge::_nudge(float xDiff, float yDiff)
 {
 	rumble::Pulse(0.45f, 0.15f, 120);
-	if (pb::NewYorkTable && yDiff > 0) // not when the table swings back
-		newyork::Nudged();
+	if (pb::VpxTable && yDiff > 0) // not when the table swings back
+		vpx_rules::Nudged();
 	vector2 accelMod;
 
 	accelMod.X = xDiff * 0.5f;

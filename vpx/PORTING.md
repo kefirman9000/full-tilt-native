@@ -1,0 +1,81 @@
+# Porting a Visual Pinball X table: the rules
+
+New York (Gottlieb 1976) is the worked example. Everything here was learned from it, the mistakes included.
+Only New York has been ported so far: expect the shared code to need changes for the next table, and add to this file.
+
+## Rules that are not negotiable
+1. **Translate, never invent.** The rules come from the table's script, routine by routine; name the script's routine in
+   the C++ comment. What the script does not say is marked `APPROXIMATION` or `TODO`, in the code and in the README.
+2. **The table's art, sounds and script are its authors'.** Never commit the .vpx, .directb2s, the converted .DAT, WAVs,
+   the preview or `inspect_table.py`'s output.
+3. **Look first whether the rules are in the script at all.** Tables that start VPinMAME run the machine's ROM; their
+   script holds no rules. `inspect_table.py` says so in its first section. Tell the user before doing anything else.
+4. **No other table may change.** Engine changes for these tables stand behind `pb::VpxTable`; changes for one table's
+   rules live in its own file.
+5. **Look at the picture and play it.** "The self-test passes" is not "it works": see "Traps" below.
+
+## The steps
+1. `python3 vpx/inspect_table.py TABLE.vpx OUT` : the script, the parts with their events, timers, sounds, cabinet parts.
+2. Read the script. List its scoring, bonus, lamps, ball and player handling, awards, tilt. Leave out options, credits,
+   VR, shadows, DOF, and the flipper and ball physics helpers (the engine has its own).
+3. **The converter**: copy `build_newyork.py` and `newyork_scene.py` to the table's names. Class `TableBuilder`
+   (`builder.py`) does the camera, pictures, walls, sounds and the file's frame; `parts.py` makes meshes.
+   - `LEFT_OUT` in the scene: VR room, operator menu, high score cards, flipper shadows, anything that moves.
+   - Draw everything that never moves first; what moves or lights is a sprite over that picture.
+   - The name given to `TableBuilder` is what the engine knows the table by; keep it under 50 characters.
+4. **Try it without rules**: a converted table runs on the engine's generic rules. Check picture, walls, plunger, drain.
+5. **The rules**: a file `SpaceCadetPinball/TABLE.cpp` with Link, Clear, Handle, TableHandler (and Nudged, Recording if
+   needed), its two files in `CMakeLists.txt`, one line in the list in `vpx_rules.cpp`.
+6. **The launcher**: a line in `KnownTables` (`launcher.cpp`; there the test for "NEWYORK.DAT" that replaces an older
+   conversion needs the new name too) and a guide text in `table_guide.cpp`.
+7. Check (below), then the README's list of differences and the release notes.
+
+## Numbers that carry over
+| What | Value |
+|---|---|
+| Scale | 1 VP unit = 0.012; a VP ball (radius 25) is 0.3, about Space Cadet's |
+| Axes | world x = (width/2 - x) * 0.012 (mirrored), y = (y - height/2) * 0.012 |
+| VP speed | units per 10 ms: engine speed = VP speed * 100 * 0.012 (bumper force, kicker strength) |
+| Gravity | 1.763 * sin(slope) per 10 ms squared; New York uses 1628 units / s2 = a slope of 5.3 degrees |
+| Camera | elevation 46 degrees, distance 42; lower shows more of the targets' faces and lets the table fill the height |
+| Flippers | 803 = 1.2, 804 = 20, 805 = 9 (by feel) |
+| Plunger | 402 = 50 (by feel); the engine launches directly on release |
+| Elasticity | rubber 0.78, flipper 0.70, wood 0.40, metal 0.35 (by feel) |
+
+Parts: 1000 wall, 1001 plunger, 1002 lamp, 1003 / 1004 flippers, 1005 bumper, 1006 drop target, 1007 drain, 1012 hole,
+1015 rollover, 1016 one-way gate, 1033 text box, 1050 pictures the rules switch (reels, backglass lamps). Others exist
+(`TPinballTable.cpp`) but have not been used from a converted table yet: 1018 spinner, 1019 standing target, 1021 ramp.
+
+## Traps
+- **Walls have one hard side.** A closed outline must run so that its hard side is out (`solid_wall` sees to it). A one-way
+  gate laid the wrong way traps the ball in the lane.
+- **A wall is flat.** Take a mesh's outline at the ball's height only (z 5 to 48, `hull`), or a plastic's edge blocks the ball.
+- **A hole answers with ControlCollision**, not with a "ball captured" message; missing it, the ball stays there for good.
+- **The engine frees "stuck" balls.** One waiting on the plunger is not stuck: leave a ball alone for two minutes and see.
+- **Bumpers without pictures**: code that swaps a bumper's picture must cope with there being none.
+- **The plunger's tip must be seen.** If the table's cover hides it, rest it higher.
+- **Lamps**: the engine's glow uses the picture's box; the soft masks in `render.cpp` are for that. Do not light too much.
+- **The apron**: parallax hides what is behind it. If it is seated lower, give it `mesh.over` or the ball rolls on top of it.
+- **Normals can be wrong in the file**: a grey patch in white art. Set `flat` on that mesh.
+- **The cabinet**: tables often have the lockdown bar and rails only among their `VR_` parts. Without them the table ends
+  in bare wood.
+- **Backglasses are stored unlit**: white is grey there (`lit_glass`).
+- **New pictures, old program**: when the number of a part's pictures changes, the program must take the old number too.
+- **Stale output**: build into a fresh folder when comparing; a failed build leaves the old files standing.
+
+## Checks before it goes out
+- [ ] Self-test, 20 minutes and more, several random seeds: PASS (`ft2/tools/selftest.sh ENGINE FOLDER 1200`).
+- [ ] Two players (`Players=2` in imgui_pb.ini): order, each one's score, bonus on the last ball.
+- [ ] Every award forced once and compared with the script: extra ball, special, bonus, replay scores, tilt.
+- [ ] Real key presses (xdotool): start, launch after a long wait, both flippers, nudge, tilt.
+- [ ] A sweep of shots in all directions (`FT2_SWEEP=1`): no ball through a wall, none stuck.
+- [ ] Every sound heard, and none far too often (count them).
+- [ ] Close-ups at full size: drain frame by frame, plunger, lamps lit and unlit, targets up and down, shadow, all corners.
+- [ ] The three picture sizes, and a 1920 x 1080 screen.
+- [ ] New York again (and any other converted table) after a change to the shared files.
+
+## Not done yet, for whoever needs it first
+Ramps the ball climbs, multiball, spinners, standing targets, slingshots with an arm, DMD displays, more than one level
+of playfield, loudness by impact speed. The engine has parts for most of these from its other tables; a converted table
+has not used them. `newyork.cpp`'s score motor, chimes, lamp map and reels would suit other electromechanical tables:
+move them to a shared file when the second one needs them.

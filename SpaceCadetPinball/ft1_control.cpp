@@ -12,7 +12,7 @@
 #include "ft1_control.h"
 #include "ft1_dragon.h"
 #include "ft1_pirates.h"
-#include "newyork.h"
+#include "vpx_rules.h"
 #include "ft2_alien_rules.h"
 #include "ft2_mad_rules.h"
 #include "ft2_hero.h"
@@ -159,8 +159,8 @@ bool ft1_control::Link(TPinballTable* table)
 			return pb::Ft1Engine = ft1_dragon::Link(table); // the full translation of DRAGON.EXE's rules (ft1_dragon.h)
 		Active = LinkRules(dragon::rules, dragon::used);
 	}
-	if (pb::NewYorkTable)
-		return newyork::Link(table);
+	if (pb::VpxTable)
+		return vpx_rules::Link(table);
 	if (IsTable("PIRATES.DAT") && ft1_pirates::Wanted())
 	{
 		auto exe = pb::make_path_name("PIRATES.EXE");
@@ -183,7 +183,7 @@ void ft1_control::Clear()
 {
 	ft1_dragon::Clear();
 	ft1_pirates::Clear();
-	newyork::Clear();
+	vpx_rules::Clear();
 	pb::Ft1Engine = false;
 	ft2_hero::Clear();
 	ft2_alien_rules::Clear();
@@ -195,7 +195,7 @@ void ft1_control::Clear()
 
 bool ft1_control::Handle(MessageCode code, TPinballComponent* cmp)
 {
-	if (newyork::Handle(code, cmp) || ft1_dragon::Handle(code, cmp) || ft1_pirates::Handle(code, cmp) || ft2_hero::Handle(code, cmp) ||
+	if (vpx_rules::Handle(code, cmp) || ft1_dragon::Handle(code, cmp) || ft1_pirates::Handle(code, cmp) || ft2_hero::Handle(code, cmp) ||
 	    ft2_alien_rules::Handle(code, cmp) || ft2_mad_rules::Handle(code, cmp))
 		return true;
 	if (!Active || !cmp || !cmp->Control)

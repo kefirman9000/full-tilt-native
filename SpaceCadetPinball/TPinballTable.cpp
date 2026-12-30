@@ -233,8 +233,8 @@ TPinballTable::TPinballTable(): TPinballComponent(nullptr, -1, false)
 					TFT2Animation::AddFrameObject(this, groupIndex);
 				break;
 			case 1050:
-				// New York's score reels and backglass lamps: pictures its rules switch (newyork.cpp)
-				if (pb::NewYorkTable)
+				// a converted table's score reels and backglass lamps: pictures its rules switch (vpx_rules.h)
+				if (pb::VpxTable)
 					new TPinballComponent(this, groupIndex, true);
 				break;
 			case 1037:

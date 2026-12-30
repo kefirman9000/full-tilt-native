@@ -176,10 +176,10 @@ void TTextBox::DrawImGui()
 	if (ImGui::Begin(windowName, nullptr, window_flags))
 	{
 		auto fontScale = fullscrn::GetScreenToPinballRatio();
-		if (pb::NewYorkTable) // its picture is larger than the font is made for
+		if (pb::VpxTable) // its picture is larger than the font is made for
 			fontScale *= static_cast<float>(fullscrn::resolution_array[fullscrn::GetResolution()].TableWidth) / 640.0f;
 		ImGui::SetWindowFontScale(fontScale);
-		if (pb::NewYorkTable)
+		if (pb::VpxTable)
 		{
 			auto size = ImGui::CalcTextSize(CurrentMessage->Text);
 			ImGui::SetCursorPos(ImVec2(std::max(0.0f, (rect.w - size.x) / 2), std::max(0.0f, (rect.h - size.y) / 2)));

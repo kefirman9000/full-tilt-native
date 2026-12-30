@@ -70,6 +70,8 @@ set(SOURCE_FILES
         SpaceCadetPinball/ft1_pirates.h
         SpaceCadetPinball/newyork.cpp
         SpaceCadetPinball/newyork.h
+        SpaceCadetPinball/vpx_rules.cpp
+        SpaceCadetPinball/vpx_rules.h
         SpaceCadetPinball/ft1_control.h
         SpaceCadetPinball/ft1_dragon.h
         SpaceCadetPinball/ft1_strings.h

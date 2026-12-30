@@ -792,14 +792,14 @@ static void DrawGlow(SDL_Texture* table, int w, int h, const SDL_Rect& dst)
 			SDL_RenderClear(r);
 			SDL_SetRenderDrawColor(r, 255, 255, 255, 255);
 			static SDL_Texture* soft = nullptr;
-			if (pb::NewYorkTable && !soft)
+			if (pb::VpxTable && !soft)
 				soft = MakeOverlay([](float x, float y) -> Uint32
 				{
 					float dx = (x - 0.5f) * 2, dy = (y - 0.5f) * 2;
 					float a = 1 - SmoothStep(0.55f, 1.0f, std::sqrt(dx * dx + dy * dy));
 					return static_cast<Uint32>(a * 255) << 24 | 0xFFFFFFu;
 				});
-			if (pb::NewYorkTable && soft)
+			if (pb::VpxTable && soft)
 			{
 				// its lamps' pictures hold the light around them too: round, fading masks, or the boxes would show
 				SDL_SetTextureBlendMode(soft, SDL_BLENDMODE_BLEND);
@@ -905,9 +905,9 @@ static void DrawVignette(const SDL_Rect& dst)
 		});
 	if (VignetteTexture)
 	{
-		// New York's picture holds the backglass right of the table: darken the table's edges only
+		// A converted table's picture holds the backglass right of the table: darken the table's edges only
 		auto area = dst;
-		if (pb::NewYorkTable)
+		if (pb::VpxTable)
 			area.w = dst.w * 897 / 1440;
 		SDL_RenderCopy(winmain::Renderer, VignetteTexture, nullptr, &area);
 	}
@@ -1034,9 +1034,9 @@ static const ColorRgba* ApplyBallShadows(gdrv_bitmap8* screen)
 	{
 		if (!ball || ball->DeleteFlag || !ball->Bmp || ball->BmpRect.Width <= 0)
 			continue;
-		// New York's flat view: the playfield just in front of the ball is up to half a radius nearer than its middle
+		// A converted table's view: the playfield just in front of the ball is up to half a radius nearer than its middle
 		int front = 0;
-		if (pb::NewYorkTable)
+		if (pb::VpxTable)
 		{
 			float radius = 25 * 0.012f; // the ball's, as in vpx/build_newyork.py
 			vector3 middle{}, nearer{};
@@ -1125,7 +1125,7 @@ static void DrawLightPools(const SDL_Rect& dst)
 		if (!count)
 			continue; // lamp not lit right now (only dark pixels)
 		// big sprites (bumper caps) would flood the table: cap the lamp size the pool is based on
-		int largest = pb::NewYorkTable ? 22 * screen->Width / 900 : 22;
+		int largest = pb::VpxTable ? 22 * screen->Width / 900 : 22;
 		float size = std::min(std::max(r.Width, r.Height), largest) * (level == 1 ? 2.6f : 3.3f);
 		float cx = dst.x + (r.XPosition + r.Width * 0.5f) * sx, cy = dst.y + (r.YPosition + r.Height * 0.5f) * sy;
 		SDL_Rect area{static_cast<int>(cx - size * sx / 2), static_cast<int>(cy - size * sy / 2),

@@ -70,7 +70,7 @@ gdrv_bitmap8::gdrv_bitmap8(const dat8BitBmpHeader& header)
 	{
 		if (BitmapType == BitmapTypes::RawBitmap)
 			assertm(Width % 4 == 0 || header.IsFlagSet(bmp8Flags::RawBmpUnaligned), "Wrong raw bitmap align flag");
-		if (pb::NewYorkTable && header.IsFlagSet(bmp8Flags::TrueColor))
+		if (pb::VpxTable && header.IsFlagSet(bmp8Flags::TrueColor))
 		{
 			TrueColor = true;
 			IndexedStride = Width * 4;

@@ -1,6 +1,6 @@
 ﻿#include "pch.h"
 #include "loader.h"
-#include "newyork.h"
+#include "vpx_rules.h"
 #include "GroupData.h"
 #include "TPinballComponent.h"
 #include "pb.h"
@@ -111,6 +111,14 @@ void loader::unload()
 	}
 
 	sound_count = 1;
+}
+
+std::vector<int> loader::sound_groups()
+{
+	std::vector<int> groups;
+	for (int index = 1; index < sound_count; index++)
+		groups.push_back(sound_list[index].GroupIndex);
+	return groups;
 }
 
 int loader::get_sound_id(int groupIndex)
@@ -365,8 +373,8 @@ float loader::play_sound(int soundIndex, TPinballComponent *soundSource, const c
 {
 	if (soundIndex <= 0)
 		return 0.0;
-	if (pb::NewYorkTable)
-		soundIndex = newyork::Recording(soundIndex, soundSource);
+	if (pb::VpxTable)
+		soundIndex = vpx_rules::Recording(soundIndex, soundSource);
 	Sound::PlaySound(sound_list[soundIndex].WavePtr, pb::time_ticks, soundSource, info);
 	return sound_list[soundIndex].Duration;
 }

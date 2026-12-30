@@ -6,6 +6,11 @@
 
 **Game data is not included.** Copy your original game folders into `Put game files here` and start `FullTiltPinball.exe`: tables are found and sorted automatically.
 
+**New in 0.15.3**
+- New York: the grey patches at the apron's corners are white (needs a new conversion of the table).
+- For developers: other Visual Pinball X tables can be ported more easily: `vpx/PORTING.md` (the rules and steps),
+  `vpx/inspect_table.py` (what is in a .vpx), shared converter parts, and one list of tables' rules (`vpx_rules.cpp`).
+
 **New in 0.15.2: New York's cabinet**
 - The steel lockdown bar and side rails, a lower view of the table (the drop targets' digits can be read), the whole
   "same player shoots again" sign, and the flippers slightly closer together. Needs a new conversion of the table.

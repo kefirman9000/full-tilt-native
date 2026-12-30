@@ -1,0 +1,33 @@
+#pragma once
+
+class TPinballTable;
+class TPinballComponent;
+enum class MessageCode;
+
+// Tables converted from Visual Pinball X by vpx/ (pb::VpxTable). Each has its rules, translated from the table's
+// script, in a file of its own; newyork.cpp is the worked example, vpx/PORTING.md the guide. To add a table: write
+// its file and add one line to the list in vpx_rules.cpp. Without rules a converted table runs on ft2_control's
+// generic ones, which is enough to try its pictures, walls and parts.
+namespace vpx_rules
+{
+	struct Rules
+	{
+		const char* Table;                                           // the name in the data file
+		bool (*Link)(TPinballTable* table);                          // the table is loaded
+		void (*Clear)();                                             // it is being unloaded
+		bool (*Handle)(MessageCode code, TPinballComponent* cmp);    // a part's event; true: dealt with
+		bool (*TableHandler)(MessageCode code);                      // the table's own messages; true: dealt with
+		void (*Nudged)();                                            // each nudge; the rules count the tilt. May be null
+		int (*Recording)(int soundIndex, TPinballComponent* source); // chooses a recording itself, or -1. May be null
+	};
+
+	bool Link(TPinballTable* table);
+	void Clear();
+	bool Handle(MessageCode code, TPinballComponent* cmp);
+	bool TableHandler(MessageCode code);
+	bool CountsTilt(); // the rules count the nudges, in place of the engine's timing
+	void Nudged();
+	// One of a sound's recordings (snd_NAME, snd_NAME_2, snd_NAME_3 ...) at random, as Visual Pinball scripts pick them
+	int Recording(int soundIndex, TPinballComponent* source);
+	const std::vector<int>* Recordings(int soundIndex);
+}
