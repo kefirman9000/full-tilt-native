@@ -13,6 +13,7 @@ namespace newyork
 	void Clear();
 	bool Handle(MessageCode code, TPinballComponent* cmp); // a part's event
 	int Recording(int soundIndex, TPinballComponent* source); // wall hits: by the ball's speed
+	float Loudness(int soundIndex, TPinballComponent* source); // rubbers and walls: by the ball's speed
 	void Nudged();
 	bool TableHandler(MessageCode code);                   // the table's own messages
 }

@@ -1,5 +1,8 @@
 #pragma once
 
+#include <vector>
+
+class TBall;
 class TPinballTable;
 class TPinballComponent;
 enum class MessageCode;
@@ -19,6 +22,7 @@ namespace vpx_rules
 		bool (*TableHandler)(MessageCode code);                      // the table's own messages; true: dealt with
 		void (*Nudged)();                                            // each nudge; the rules count the tilt. May be null
 		int (*Recording)(int soundIndex, TPinballComponent* source); // chooses a recording itself, or -1. May be null
+		float (*Loudness)(int soundIndex, TPinballComponent* source); // 0..1, by the ball's speed. May be null
 	};
 
 	bool Link(TPinballTable* table);
@@ -30,4 +34,10 @@ namespace vpx_rules
 	// One of a sound's recordings (snd_NAME, snd_NAME_2, snd_NAME_3 ...) at random, as Visual Pinball scripts pick them
 	int Recording(int soundIndex, TPinballComponent* source);
 	const std::vector<int>* Recordings(int soundIndex);
+	float Loudness(int soundIndex, TPinballComponent* source);
+	// The two sounds the engine has no place for, as most scripts play them (Fleep's sound package): snd_roll, the ball
+	// rolling, and snd_fliphit, the ball against a flipper's rubber. Tables without these sounds stay silent there
+	void Frame();
+	void FlipperHit(TBall* ball, float speed);
+	constexpr float VpSpeed = 0.012f * 100.0f; // the engine's speed for one Visual Pinball unit per 10 ms
 }

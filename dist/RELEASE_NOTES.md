@@ -6,6 +6,10 @@
 
 **Game data is not included.** Copy your original game folders into `Put game files here` and start `FullTiltPinball.exe`: tables are found and sorted automatically.
 
+**New in 0.15.4: New York's sound**
+- The ball can be heard rolling, louder the faster it goes, and hitting the flippers' rubber; soft touches of walls and
+  rubbers are quiet and hard ones loud, as in the original table. Needs a new conversion of the table.
+
 **New in 0.15.3**
 - New York: the grey patches at the apron's corners are white (needs a new conversion of the table).
 - For developers: other Visual Pinball X tables can be ported more easily: `vpx/PORTING.md` (the rules and steps),

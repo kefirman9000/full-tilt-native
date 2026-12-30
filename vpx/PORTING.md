@@ -61,6 +61,8 @@ Parts: 1000 wall, 1001 plunger, 1002 lamp, 1003 / 1004 flippers, 1005 bumper, 10
   in bare wood.
 - **Backglasses are stored unlit**: white is grey there (`lit_glass`).
 - **New pictures, old program**: when the number of a part's pictures changes, the program must take the old number too.
+- **Sounds**: `snd_roll` (the ball rolling) and `snd_fliphit` (a flipper's rubber) play by themselves when the table has them;
+  loudness by speed is the rules' `Loudness`.
 - **Stale output**: build into a fresh folder when comparing; a failed build leaves the old files standing.
 
 ## Checks before it goes out
@@ -76,6 +78,6 @@ Parts: 1000 wall, 1001 plunger, 1002 lamp, 1003 / 1004 flippers, 1005 bumper, 10
 
 ## Not done yet, for whoever needs it first
 Ramps the ball climbs, multiball, spinners, standing targets, slingshots with an arm, DMD displays, more than one level
-of playfield, loudness by impact speed. The engine has parts for most of these from its other tables; a converted table
+of playfield. The engine has parts for most of these from its other tables; a converted table
 has not used them. `newyork.cpp`'s score motor, chimes, lamp map and reels would suit other electromechanical tables:
 move them to a shared file when the second one needs them.

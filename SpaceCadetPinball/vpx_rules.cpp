@@ -5,7 +5,11 @@
 #include "loader.h"
 #include "newyork.h"
 #include "pb.h"
+#include "TBall.h"
+#include "TPinballTable.h"
 
+#include <algorithm>
+#include <cmath>
 #include <cstdlib>
 #include <map>
 
@@ -14,11 +18,19 @@ namespace
 	// One line for each table with rules
 	const vpx_rules::Rules Known[] = {
 		{"New York (Gottlieb 1976)", newyork::Link, newyork::Clear, newyork::Handle, newyork::TableHandler,
-		 newyork::Nudged, newyork::Recording},
+		 newyork::Nudged, newyork::Recording, newyork::Loudness},
 	};
 
 	const vpx_rules::Rules* Active = nullptr;
 	std::map<int, std::vector<int>> AllRecordings; // sound -> all its recordings
+	int RollSound, FlipperHitSound;
+	float LastFlipperHit, FlipperHitLoudness;
+
+	int SoundNamed(const char* name)
+	{
+		auto group = loader::query_handle(name);
+		return group > 0 ? loader::get_sound_id(group) : 0;
+	}
 
 	void FindRecordings()
 	{
@@ -48,6 +60,9 @@ bool vpx_rules::Link(TPinballTable* table)
 {
 	Clear();
 	FindRecordings();
+	RollSound = SoundNamed("snd_roll");
+	FlipperHitSound = SoundNamed("snd_fliphit");
+	LastFlipperHit = 0;
 	for (auto& rules : Known)
 		if (pb::VpxTableName == rules.Table)
 		{
@@ -64,6 +79,9 @@ void vpx_rules::Clear()
 		Active->Clear();
 	Active = nullptr;
 	AllRecordings.clear();
+	if (RollSound)
+		loader::roll_sound(0, 0);
+	RollSound = FlipperHitSound = 0;
 }
 
 bool vpx_rules::Handle(MessageCode code, TPinballComponent* cmp)
@@ -103,4 +121,34 @@ const std::vector<int>* vpx_rules::Recordings(int soundIndex)
 {
 	auto it = AllRecordings.find(soundIndex);
 	return it == AllRecordings.end() ? nullptr : &it->second;
+}
+
+float vpx_rules::Loudness(int soundIndex, TPinballComponent* source)
+{
+	if (soundIndex == FlipperHitSound && FlipperHitSound)
+		return FlipperHitLoudness;
+	return Active && Active->Loudness ? Active->Loudness(soundIndex, source) : 1.0f;
+}
+
+void vpx_rules::Frame() // RollingUpdate, VolPlayfieldRoll
+{
+	if (!RollSound || !pb::MainTable)
+		return;
+	float fastest = 0;
+	for (auto ball : pb::MainTable->BallList)
+		if (ball->ActiveFlag)
+			fastest = std::max(fastest, ball->Speed / VpSpeed);
+	fastest = std::floor(fastest); // BallVel is a whole number
+	// RollingSoundFactor 1.1 / 5, BallRollVolume 0.5. The script's rise in pitch is left out (APPROXIMATION)
+	loader::roll_sound(RollSound, fastest > 1 ? 0.22f * 0.5f * 0.0005f * fastest * fastest * fastest : 0.0f);
+}
+
+void vpx_rules::FlipperHit(TBall* ball, float speed) // RandomSoundRubberFlipper
+{
+	// a ball lying on a flipper touches it all the time: only blows, and not twice within 50 ms (APPROXIMATION)
+	if (!FlipperHitSound || speed < VpSpeed || std::abs(pb::time_now - LastFlipperHit) < 0.05f)
+		return;
+	LastFlipperHit = pb::time_now;
+	FlipperHitLoudness = std::min(1.0f, speed / VpSpeed * 0.075f / 5); // RubberFlipperSoundFactor
+	loader::play_sound(FlipperHitSound, ball, "flipper");
 }

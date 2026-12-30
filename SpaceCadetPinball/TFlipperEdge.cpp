@@ -1,4 +1,5 @@
 #include "pch.h"
+#include "vpx_rules.h"
 #include "options.h"
 #include "TFlipperEdge.h"
 
@@ -131,14 +132,14 @@ void TFlipperEdge::EdgeCollision(TBall* ball, float distance)
 {
 	if (FlipperFlag == MessageCode::TFlipperNull)
 	{
-		maths::basic_collision(
+		vpx_rules::FlipperHit(ball, maths::basic_collision(
 			ball,
 			&NextBallPosition,
 			&CollisionDirection,
 			Elasticity,
 			Smoothness,
 			1e9f,
-			0);
+			0));
 		return;
 	}
 
@@ -170,6 +171,7 @@ void TFlipperEdge::EdgeCollision(TBall* ball, float distance)
 	auto dx = NextBallPosition.X - RotOrigin.X;
 	auto dy = NextBallPosition.Y - RotOrigin.Y;
 	auto distanceSq = dy * dy + dx * dx;
+	float hit;
 	if (frontCollision)
 	{
 		float boost = 0;
@@ -182,7 +184,7 @@ void TFlipperEdge::EdgeCollision(TBall* ball, float distance)
 		}
 
 		auto threshold = boost <= 0.0f ? 1e9f : -1.0f;
-		maths::basic_collision(
+		hit = maths::basic_collision(
 			ball,
 			&NextBallPosition,
 			&CollisionDirection,
@@ -196,8 +198,9 @@ void TFlipperEdge::EdgeCollision(TBall* ball, float distance)
 		auto elasticity = Elasticity;
 		if (circlebase.RadiusSq * 1.01f < distanceSq)
 			elasticity = (1.0f - std::sqrt(distanceSq / DistanceDivSq)) * Elasticity;
-		maths::basic_collision(ball, &NextBallPosition, &CollisionDirection, elasticity, Smoothness, 1e9f, 0.0);
+		hit = maths::basic_collision(ball, &NextBallPosition, &CollisionDirection, elasticity, Smoothness, 1e9f, 0.0);
 	}
+	vpx_rules::FlipperHit(ball, hit);
 }
 
 void TFlipperEdge::place_in_grid(RectF* aabb)

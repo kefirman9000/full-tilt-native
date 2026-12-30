@@ -113,6 +113,11 @@ void loader::unload()
 	sound_count = 1;
 }
 
+void loader::roll_sound(int soundIndex, float loudness)
+{
+	Sound::Roll(soundIndex > 0 ? sound_list[soundIndex].WavePtr : nullptr, loudness);
+}
+
 std::vector<int> loader::sound_groups()
 {
 	std::vector<int> groups;
@@ -373,9 +378,13 @@ float loader::play_sound(int soundIndex, TPinballComponent *soundSource, const c
 {
 	if (soundIndex <= 0)
 		return 0.0;
+	float loudness = 1.0f;
 	if (pb::VpxTable)
+	{
+		loudness = vpx_rules::Loudness(soundIndex, soundSource);
 		soundIndex = vpx_rules::Recording(soundIndex, soundSource);
-	Sound::PlaySound(sound_list[soundIndex].WavePtr, pb::time_ticks, soundSource, info);
+	}
+	Sound::PlaySound(sound_list[soundIndex].WavePtr, pb::time_ticks, soundSource, info, loudness);
 	return sound_list[soundIndex].Duration;
 }
 

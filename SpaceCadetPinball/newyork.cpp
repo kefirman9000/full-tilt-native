@@ -595,7 +595,7 @@ bool newyork::Link(TPinballTable* table)
 		Lamps[name].WithBumpers = true;
 	for (auto name : {"snd_newball1", "snd_newball", "snd_nextplayer", "snd_gameover", "snd_drain", "snd_chime10",
 	                  "snd_chime100", "snd_chime1000", "snd_chime10b", "snd_chime100b", "snd_chime1000b", "snd_bonus", "snd_knocker",
-	                  "snd_nudge", "snd_wood"})
+	                  "snd_nudge", "snd_wood", "snd_rubber"})
 	{
 		auto group = loader::query_handle(name);
 		if (group > 0)
@@ -638,12 +638,36 @@ int newyork::Recording(int soundIndex, TPinballComponent* source)
 	if (all && ball && wood != Sounds.end() && wood->second == soundIndex && all->size() == 9)
 	{
 		// RandomSoundWall: Wall_Hit_1-9 by the ball's speed, in Visual Pinball's units per 10 ms
-		auto speed = ball->Speed / (0.012f * 100.0f);
+		auto speed = ball->Speed / vpx_rules::VpSpeed;
 		static const int hard[] = {1, 2, 5, 7, 9}, medium[] = {3, 4, 6, 8}, soft[] = {4, 6, 8};
 		auto n = speed > 16 ? hard[std::rand() % 5] : speed >= 6 ? medium[std::rand() % 4] : soft[std::rand() % 3];
 		return (*all)[n - 1];
 	}
 	return -1; // any of them
+}
+
+float newyork::Loudness(int soundIndex, TPinballComponent* source) // Vol(ActiveBall) * the factor of what was hit
+{
+	auto ball = dynamic_cast<TBall*>(source);
+	if (!ball)
+		return 1.0f;
+	static const struct
+	{
+		const char* Name;
+		float Factor;
+	} hits[] = {
+		{"snd_wood", 0.075f},       // WallImpactSoundFactor
+		{"snd_rubber", 0.075f / 5}, // RubberWeakSoundFactor
+		// not the metal guides: by the script (0.075 / 3) they could hardly be heard; the user likes them as they are
+	};
+	auto speed = std::floor(ball->Speed / vpx_rules::VpSpeed);
+	for (auto& hit : hits)
+	{
+		auto sound = Sounds.find(hit.Name);
+		if (sound != Sounds.end() && sound->second == soundIndex)
+			return std::min(1.0f, speed * speed * hit.Factor);
+	}
+	return 1.0f;
 }
 
 static void TiltTimerExpired(int, void*) // TiltTimer_Timer

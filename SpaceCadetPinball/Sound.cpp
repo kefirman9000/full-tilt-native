@@ -8,6 +8,7 @@ bool Sound::enabled_flag = false;
 std::vector<ChannelInfo> Sound::Channels{};
 int Sound::Volume = MIX_MAX_VOLUME;
 bool Sound::MixOpen = false;
+Mix_Chunk* Sound::Rolling = nullptr;
 
 void Sound::Init(bool mixOpen, int channels, bool enableFlag, int volume)
 {
@@ -22,6 +23,8 @@ void Sound::Enable(bool enableFlag)
 	enabled_flag = enableFlag;
 	if (MixOpen && !enableFlag)
 		Mix_HaltChannel(-1);
+	if (!enableFlag)
+		Rolling = nullptr;
 }
 
 void Sound::Activate()
@@ -42,11 +45,12 @@ void Sound::Close()
 	Channels.clear();
 }
 
-void Sound::PlaySound(Mix_Chunk* wavePtr, int time, TPinballComponent* soundSource, const char* info)
+void Sound::PlaySound(Mix_Chunk* wavePtr, int time, TPinballComponent* soundSource, const char* info,
+                      float loudness)
 {
 	if (MixOpen && wavePtr && enabled_flag)
 	{
-		if (Mix_Playing(-1) == num_channels)
+		if (Mix_Playing(-1) - (Rolling ? 1 : 0) == num_channels)
 		{
 			auto cmp = [](const ChannelInfo& a, const ChannelInfo& b)
 			{
@@ -60,6 +64,7 @@ void Sound::PlaySound(Mix_Chunk* wavePtr, int time, TPinballComponent* soundSour
 		auto channel = Mix_PlayChannel(-1, wavePtr, 0);
 		if (channel != -1)
 		{
+			Mix_Volume(channel, static_cast<int>(Volume * loudness + 0.5f));
 			Channels[channel].TimeStamp = time;
 			if (options::Options.SoundStereo)
 			{
@@ -115,6 +120,26 @@ void Sound::PlaySound(Mix_Chunk* wavePtr, int time, TPinballComponent* soundSour
 	}
 }
 
+void Sound::Roll(Mix_Chunk* wavePtr, float loudness)
+{
+	if (!MixOpen)
+		return;
+	if (!enabled_flag || !wavePtr || loudness <= 0.0f)
+	{
+		if (Rolling)
+			Mix_HaltChannel(num_channels);
+		Rolling = nullptr;
+		return;
+	}
+	if (Rolling != wavePtr)
+	{
+		if (Mix_PlayChannel(num_channels, wavePtr, -1) == -1)
+			return;
+		Rolling = wavePtr;
+	}
+	Mix_Volume(num_channels, static_cast<int>(Volume * std::min(loudness, 1.0f) + 0.5f));
+}
+
 Mix_Chunk* Sound::LoadWaveFile(const std::string& lpName)
 {
 	if (!MixOpen)
@@ -130,6 +155,8 @@ Mix_Chunk* Sound::LoadWaveFile(const std::string& lpName)
 
 void Sound::FreeSound(Mix_Chunk* wave)
 {
+	if (wave && wave == Rolling)
+		Roll(nullptr, 0);
 	if (MixOpen && wave)
 		Mix_FreeChunk(wave);
 }
@@ -139,10 +166,11 @@ void Sound::SetChannels(int channels)
 	if (channels <= 0)
 		channels = 8;
 
+	Roll(nullptr, 0);
 	num_channels = channels;
 	Channels.resize(num_channels);
 	if (MixOpen)
-		Mix_AllocateChannels(num_channels);
+		Mix_AllocateChannels(num_channels + 1); // the last is Roll's
 	SetVolume(Volume);
 }
 

@@ -43,11 +43,11 @@ SOUNDS = {
     'chime10b': ('SJ_Chime_10b', 0.8), 'chime100b': ('SJ_Chime_100b', 0.8), 'chime1000b': ('SJ_Chime_1000b', 0.8),
     'bonus': ('BonusRelays1', 0.6), 'knocker': ('Knocker_1', 0.9), 'rubber': ('Rubber_1', 0.35),
     'wood': ('Wall_Hit_1', 0.3), 'metal': ('Metal_Touch_1', 0.3), 'gate': ('Gate_FastTrigger_1', 0.4),
-    'nudge': ('Nudge_1', 0.6)}
+    'nudge': ('Nudge_1', 0.6), 'roll': ('BallRoll_0', 1.0), 'fliphit': ('Flipper_Rubber_1', 1.0)}
 # how many recordings the script picks from at random; the further ones become snd_NAME_2, snd_NAME_3 ...
 VARIANTS = {'flipup_l': (9, '0%d'), 'flipup_r': (9, '0%d'), 'flipdown_l': 7, 'flipdown_r': 8, 'bumper1': 5, 'bumper2': 5, 'bumper3': 5,
             'feed': 7, 'drain': 11, 'saucer_in': 2, 'target': 6, 'targetreset': 6, 'rubber': 9, 'metal': 13, 'wood': 9, 'gate': 2,
-            'nudge': 2}
+            'nudge': 2, 'fliphit': 7}
 SOUNDS = with_variants(SOUNDS, VARIANTS)
 
 

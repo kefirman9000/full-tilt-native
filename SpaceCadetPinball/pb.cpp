@@ -432,6 +432,7 @@ void pb::frame(float dtMilliSec, bool composite)
 		nudge::nudge_count = nudgeDec;
 	}
 	timer::check();
+	vpx_rules::Frame();
 	if (composite)
 	{
 		render::update();
