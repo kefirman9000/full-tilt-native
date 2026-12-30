@@ -7,6 +7,8 @@
 #include "newyork.h"
 #include "pb.h"
 #include "TBall.h"
+#include "TFlipper.h"
+#include "TFlipperEdge.h"
 #include "TPinballTable.h"
 
 #include <algorithm>
@@ -59,9 +61,20 @@ namespace
 	}
 }
 
+void vpx_rules::SetFlipper(TFlipper* flipper, float speed, float throws)
+{
+	if (!flipper || !flipper->FlipperEdge)
+		return;
+	auto edge = flipper->FlipperEdge;
+	edge->ExtendSpeed = edge->ExtendSpeed < 0 ? -speed : speed;
+	edge->CollisionMult = throws;
+}
+
 bool vpx_rules::Link(TPinballTable* table)
 {
 	Clear();
+	for (auto flipper : table->FlipperList)
+		SetFlipper(flipper, 30.0f, 1.1f);
 	FindRecordings();
 	RollSound = SoundNamed("snd_roll");
 	FlipperHitSound = SoundNamed("snd_fliphit");

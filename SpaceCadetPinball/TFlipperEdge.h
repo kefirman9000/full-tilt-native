@@ -40,6 +40,18 @@ public:
 	vector2 B1Src{};
 	vector2 B2Src{};
 	float CollisionMult;
+	// Converted Visual Pinball tables: the flipper is on its way up and has the ball on its front
+	bool Throws(const TBall* ball) const { return ThrownBall == ball; }
+	const TBall* ThrownBall = nullptr;
+	// ... and a ball that lay or rolled on it rides up with it, out towards the tip, until it slips off there or the
+	// flipper stops: when to flip decides where the shot goes
+	void Ride(float seconds);
+	vector2 Outwards() const; // along the hitting side, from the hinge to the tip
+	void LetGo();
+	TBall* Rider = nullptr;
+	const TBall* Gone = nullptr; // rode and was let go in this stroke, which does not change its flight any more
+	float RiderOut = 0; // its speed along the flipper
+	float RiderLeaves = 1; // how far through the stroke it comes off
 	vector2 T1Src{};
 	vector2 T2Src{};
 	float DistanceDiv, DistanceDivSq;

@@ -3,6 +3,7 @@
 #include <vector>
 
 class TBall;
+class TFlipper;
 class TPinballTable;
 class TPinballComponent;
 enum class MessageCode;
@@ -29,6 +30,9 @@ namespace vpx_rules
 		bool OwnBalls;                                               // the rules serve the balls, not the engine
 	};
 
+	// How fast a flipper goes up (radians a second) and how much faster than itself it throws a ball, whatever the data
+	// file says (so tables converted before get it too). Every converted table starts with 30 and 1.1 (by feel)
+	void SetFlipper(TFlipper* flipper, float speed, float throws);
 	bool Link(TPinballTable* table);
 	void Clear();
 	bool Handle(MessageCode code, TPinballComponent* cmp);

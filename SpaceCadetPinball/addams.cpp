@@ -16,7 +16,6 @@
 #include "TBall.h"
 #include "TDrain.h"
 #include "TFlipper.h"
-#include "TFlipperEdge.h"
 #include "TLight.h"
 #include "TPinballTable.h"
 #include "TPlunger.h"
@@ -931,8 +930,8 @@ namespace
 		Board->Quiet = false;
 	}
 
-	// ADDAMS_SHOTS (development, with FT2_DEBUG=1): "seconds x y toX toY speed; seconds sN; ..." : waits, then fires a
-	// ball from a place at another, or closes switch N for a moment. Tries a shot or a feature on purpose
+	// ADDAMS_SHOTS (development, with FT2_DEBUG=1): "seconds x y toX toY speed; seconds sN; seconds f1; ..." : waits, then fires a
+	// ball from a place at another, closes switch N for a moment, or works the flippers (f1, f2, f0). Tries a shot or a feature on purpose
 	std::vector<std::string> Shots;
 	size_t ShotNext;
 	float ShotIn;
@@ -948,6 +947,11 @@ namespace
 			return;
 		if (sscanf(text, "%f s%d", &wait, &number) == 2)
 			Board->Pulse(number);
+		else if (sscanf(text, "%f f%d", &wait, &number) == 2) // flipper buttons: 1 left, 2 right, 0 let go
+		{
+			addams::Input(number == 1 ? MessageCode::LeftFlipperInputPressed : MessageCode::LeftFlipperInputReleased);
+			addams::Input(number == 2 ? MessageCode::RightFlipperInputPressed : MessageCode::RightFlipperInputReleased);
+		}
 		else if (sscanf(text, "%f %f %f %f %f %f", &wait, &x, &y, &toX, &toY, &speed) == 6)
 		{
 			TBall* free = nullptr;
@@ -1042,12 +1046,10 @@ bool addams::Link(TPinballTable* table)
 	for (auto rail : Rails)
 		Measure(*rail);
 
-	// Strengths set here, so that tables converted before get them too. The flippers by measuring (APPROXIMATION): a good
-	// shot must climb the ramps; the upper two are weaker, as their Strength in the table (2800 to 3500)
-	const std::pair<const char*, float> flippers[] = {{"LeftFlipper", 1.8f}, {"RightFlipper", 1.8f}, {"Flipper1", 1.5f}, {"Flipper2", 1.5f}};
-	for (auto& flipper : flippers)
-		if (auto part = dynamic_cast<TFlipper*>(Parts[flipper.first]))
-			part->FlipperEdge->CollisionMult = flipper.second;
+	// Strengths set here, so that tables converted before get them too. The upper two flippers are weaker, as their
+	// Strength in the table is (2800 to 3500)
+	for (auto name : {"Flipper1", "Flipper2"})
+		vpx_rules::SetFlipper(dynamic_cast<TFlipper*>(Parts[name]), 27, 1.05f);
 	// Slingshot force 50: Visual Pinball gives half of it in the middle and less towards the ends; about 17 on average
 	for (auto name : {"LeftSlingShot", "RightSlingShot"})
 		if (auto part = dynamic_cast<TCollisionComponent*>(Parts[name]))

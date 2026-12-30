@@ -95,10 +95,12 @@ int TFlipper::Message(MessageCode code, float value)
 			code = MessageCode::TFlipperRetract;
 		}
 
+		FlipperEdge->LetGo();
 		MessageField = FlipperEdge->SetMotion(code);
 		break;
 	case MessageCode::PlayerChanged:
 	case MessageCode::Reset:
+		FlipperEdge->LetGo();
 		if (MessageField)
 		{
 			FlipperEdge->CurrentAngle = 0;
@@ -162,8 +164,11 @@ void TFlipper::FlipperCollision(float deltaAngle)
 	ray_type ray{}, rayDst{};
 	ray.MinDistance = 0.002f;
 	bool collisionFlag = false;
+	auto rider = FlipperEdge->Rider;
 	for (auto ball : pb::MainTable->BallList)
 	{
+		if (ball->CollisionComp && pb::VpxTable)
+			continue;
 		if ((FlipperEdge->CollisionGroup & ball->CollisionMask) != 0 &&
 			FlipperEdge->YMax >= ball->Position.Y && FlipperEdge->YMin <= ball->Position.Y &&
 			FlipperEdge->XMax >= ball->Position.X && FlipperEdge->XMin <= ball->Position.X)
@@ -185,10 +190,35 @@ void TFlipper::FlipperCollision(float deltaAngle)
 			{
 				FlipperEdge->NextBallPosition = ball->Position;
 				FlipperEdge->CollisionDirection = rayDst.Direction;
+				auto heldBefore = collisionFlag;
 				FlipperEdge->EdgeCollision(ball, distance);
 				collisionFlag = true;
+				if (pb::VpxTable && FlipperEdge->Throws(ball))
+				{
+					// a converted table: the flipper is not stopped by the ball, it takes it along until the ball, which has
+					// become faster, moves on by itself
+					maths::SinCos(deltaAngle, sin, cos);
+					vector2 carried{ball->Position.X, ball->Position.Y};
+					maths::RotatePt(carried, sin, cos, FlipperEdge->RotOrigin);
+					ball->Position.X = carried.X;
+					ball->Position.Y = carried.Y;
+					collisionFlag = heldBefore;
+				}
+				if (pb::VpxTable && pb::DevDebug)
+					fprintf(stderr, "FLIP %s tick %d angle %.3f of %.3f ball speed %.1f\n", GroupName ? GroupName : "?", pb::time_ticks,
+					        FlipperEdge->CurrentAngle, FlipperEdge->AngleMax, ball->Speed);
 			}
 		}
+	}
+
+	if (rider)
+	{
+		vector2 carried{rider->Position.X, rider->Position.Y};
+		float sin, cos;
+		maths::SinCos(deltaAngle, sin, cos);
+		maths::RotatePt(carried, sin, cos, FlipperEdge->RotOrigin);
+		rider->Position.X = carried.X;
+		rider->Position.Y = carried.Y;
 	}
 
 	if (collisionFlag)
@@ -203,8 +233,12 @@ void TFlipper::FlipperCollision(float deltaAngle)
 		FlipperEdge->AngleRemainder -= std::fabs(deltaAngle);
 	}
 
+	FlipperEdge->ControlPointDirtyFlag = true;
+	if (FlipperEdge->Rider)
+		FlipperEdge->Ride(std::fabs(deltaAngle / FlipperEdge->MoveSpeed));
 	if (FlipperEdge->AngleRemainder <= 0.0001f)
 	{
+		FlipperEdge->LetGo();
 		FlipperEdge->CurrentAngle = FlipperEdge->AngleDst;
 		FlipperEdge->FlipperFlag = MessageCode::TFlipperNull;
 		MessageField = 0;

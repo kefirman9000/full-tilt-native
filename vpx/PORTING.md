@@ -54,7 +54,7 @@ pre-DCS sound; others need another board. Learned the hard way:
 | VP speed | units per 10 ms: engine speed = VP speed * 100 * 0.012 (bumper force, kicker strength) |
 | Gravity | 1.763 * sin(slope) per 10 ms squared; New York uses 1628 units / s2 = a slope of 5.3 degrees |
 | Camera | elevation 46 degrees, distance 42; lower shows more of the targets' faces and lets the table fill the height |
-| Flippers | 803 = 1.2, 804 = 20, 805 = 9 (by feel) |
+| Flippers | 805 = 9; how fast they turn and throw (30, 1.1) is set by the engine for every table (`vpx_rules::Link`), a table's rules may change it with `vpx_rules::SetFlipper` (by feel) |
 | Plunger | 402 = 50 (by feel); the engine launches directly on release |
 | Elasticity | rubber 0.78, flipper 0.70, wood 0.40, metal 0.35 (by feel); bumpers 0.65, set by the engine (`TBumper.cpp`) |
 | Slingshot | a third of its force, in VP speed (force 50 = 17) |

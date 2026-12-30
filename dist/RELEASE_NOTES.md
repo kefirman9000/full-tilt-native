@@ -6,7 +6,9 @@
 
 **Game data is not included.** Copy your original game folders into `Put game files here` and start `FullTiltPinball.exe`: tables are found and sorted automatically.
 
-**New in 0.16.2: updates without a second window**
+**New in 0.16.2: better flippers, and updates without a second window**
+- New York and The Addams Family: the flippers no longer stutter when they hit the ball. They are stronger, and when you
+  flip now decides how hard and where the shot goes. No new conversion of the tables is needed.
 - The launcher updates itself in its own window: you see the progress and can go on playing. Afterwards you choose
   "Restart now" or "Later"; only a restart opens a new window, in the same place. If a file can't be replaced, nothing is changed.
 - All messages now stand in one bar of fixed height, so the table cards no longer move or change their size.

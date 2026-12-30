@@ -5,6 +5,7 @@
 
 
 #include "pb.h"
+#include "TBall.h"
 #include "TLine.h"
 #include "TPinballTable.h"
 #include "TTableLayer.h"
@@ -130,6 +131,7 @@ float TFlipperEdge::PowerScale()
 
 void TFlipperEdge::EdgeCollision(TBall* ball, float distance)
 {
+	ThrownBall = nullptr;
 	if (FlipperFlag == MessageCode::TFlipperNull)
 	{
 		vpx_rules::FlipperHit(ball, maths::basic_collision(
@@ -172,6 +174,45 @@ void TFlipperEdge::EdgeCollision(TBall* ball, float distance)
 	auto dy = NextBallPosition.Y - RotOrigin.Y;
 	auto distanceSq = dy * dy + dx * dx;
 	float hit;
+	if (pb::VpxTable && frontCollision && FlipperFlag == MessageCode::TFlipperExtend)
+	{
+		// The formula below knows nothing of the flipper's length. On these tables it threw the ball slower than the
+		// flipper moves: the flipper met it again, up to three times in one update, stood still each time, and the shot's
+		// strength was a matter of luck. Here the ball leaves with the speed of the spot that hits it, CollisionMult
+		// times, and what it brought along on top. Meeting it again changes nothing
+		auto towards = maths::DotProduct(CollisionLinePerp, CollisionDirection);
+		auto spot = std::fabs(MoveSpeed) * std::sqrt(distanceSq) * std::max(towards, 0.0f);
+		ball->Position.X = NextBallPosition.X + CollisionDirection.X * 0.0005f;
+		ball->Position.Y = NextBallPosition.Y + CollisionDirection.Y * 0.0005f;
+		vector2 speed{ball->Direction.X * ball->Speed, ball->Direction.Y * ball->Speed};
+		auto away = speed.X * CollisionDirection.X + speed.Y * CollisionDirection.Y;
+		auto wanted = spot * CollisionMult * PowerScale() + std::max(-away, 0.0f) * Elasticity;
+		if (ball == Gone && away > 0)
+		{
+			ThrownBall = ball;
+			return;
+		}
+		if (!Rider && away > spot * -0.35f && distanceSq > circlebase.RadiusSq * 1.01f)
+		{
+			Rider = ball;
+			RiderOut = maths::DotProduct(speed, Outwards());
+			// Near the hinge a ball stays on for the whole stroke and goes to the flipper's own side; near the tip it is
+			// thrown off early and goes across (APPROXIMATION: evenly in between)
+			auto along = std::sqrt(distanceSq) / (DistanceDiv - CircleT1Radius);
+			RiderLeaves = Clamp(1.25f - 1.1f * along, 0.1f, 1.0f);
+			ball->CollisionComp = CollisionComponent; // the engine leaves it alone meanwhile
+			ball->CollisionDisabledFlag = true;
+		}
+		else if (away < wanted)
+		{
+			ball->Direction.X = speed.X + CollisionDirection.X * (wanted - away);
+			ball->Direction.Y = speed.Y + CollisionDirection.Y * (wanted - away);
+			ball->Speed = maths::normalize_2d(ball->Direction);
+		}
+		ThrownBall = ball;
+		vpx_rules::FlipperHit(ball, std::max(-away, 0.0f));
+		return;
+	}
 	if (frontCollision)
 	{
 		float boost = 0;
@@ -201,6 +242,56 @@ void TFlipperEdge::EdgeCollision(TBall* ball, float distance)
 		hit = maths::basic_collision(ball, &NextBallPosition, &CollisionDirection, elasticity, Smoothness, 1e9f, 0.0);
 	}
 	vpx_rules::FlipperHit(ball, hit);
+}
+
+vector2 TFlipperEdge::Outwards() const
+{
+	// LineA runs from the tip to the hinge, or the other way on a flipper that turns the other way
+	auto sign = AngleMax < 0 ? 1.0f : -1.0f;
+	return {LineA.Direction.X * sign, LineA.Direction.Y * sign};
+}
+
+void TFlipperEdge::Ride(float seconds) // the flipper has just been turned, and the ball with it
+{
+	if (Rider->CollisionComp != CollisionComponent)
+	{
+		Rider = nullptr; // taken off the table meanwhile
+		return;
+	}
+	if (ControlPointDirtyFlag)
+		set_control_points(CurrentAngle);
+	auto x = Rider->Position.X - RotOrigin.X, y = Rider->Position.Y - RotOrigin.Y;
+	// flung outwards; a third of it, for the ball rolls and a real flipper takes its time to get going (APPROXIMATION)
+	RiderOut += 0.3f * MoveSpeed * MoveSpeed * std::sqrt(x * x + y * y) * seconds;
+	auto out = Outwards();
+	Rider->Position.X += out.X * RiderOut * seconds;
+	Rider->Position.Y += out.Y * RiderOut * seconds;
+	x = Rider->Position.X - T1.X;
+	y = Rider->Position.Y - T1.Y;
+	if (x * out.X + y * out.Y > 0 || std::fabs(CurrentAngle) >= std::fabs(AngleMax) * RiderLeaves) // past the tip's middle, or far enough through the stroke
+		LetGo();
+}
+
+void TFlipperEdge::LetGo()
+{
+	auto ball = Rider;
+	Rider = nullptr;
+	if (!ball || ball->CollisionComp != CollisionComponent)
+		return;
+	if (ControlPointDirtyFlag)
+		set_control_points(CurrentAngle);
+	auto x = ball->Position.X - RotOrigin.X, y = ball->Position.Y - RotOrigin.Y;
+	auto up = std::fabs(MoveSpeed) * std::sqrt(x * x + y * y) * CollisionMult * PowerScale();
+	auto normal = LineA.PerpendicularC;
+	auto out = Outwards();
+	ball->CollisionComp = nullptr;
+	ball->Position.X += normal.X * 0.001f;
+	ball->Position.Y += normal.Y * 0.001f;
+	ball->Direction.X = normal.X * up + out.X * RiderOut;
+	ball->Direction.Y = normal.Y * up + out.Y * RiderOut;
+	ball->Speed = maths::normalize_2d(ball->Direction);
+	ball->LastActiveTime = pb::time_ticks;
+	Gone = ball;
 }
 
 void TFlipperEdge::place_in_grid(RectF* aabb)
@@ -258,6 +349,7 @@ float TFlipperEdge::flipper_angle_delta(float timeDelta)
 
 int TFlipperEdge::SetMotion(MessageCode code)
 {
+	Gone = nullptr;
 	switch (code)
 	{
 	case MessageCode::TFlipperExtend:
