@@ -37,13 +37,52 @@ def moved(mesh, by=(0, 0, 0), turn=0.0, about=(0, 0)):
     return out
 
 
+def steel():
+    """brushed steel: u along the part, v across it"""
+    rng = np.random.default_rng(1976)
+    long, across = 512, 128
+    u, v = np.meshgrid((np.arange(long) + 0.5) / long, (np.arange(across) + 0.5) / across)
+    lines = np.repeat(rng.normal(0, 1, (across, 1)), long, 1) * 0.6 + np.repeat(rng.normal(0, 1, (across, long // 32)), 32, 1) * 0.4
+    shine = 0.50 + 0.30 * np.exp(-((v - 0.34) / 0.16) ** 2) + 0.10 * np.exp(-((v - 0.80) / 0.08) ** 2)
+    shine = shine * (0.90 + 0.16 * np.cos((u - 0.42) * 2 * np.pi) ** 2) + 0.012 * lines
+    out = np.ones((across, long, 4), np.float32)
+    out[:, :, :3] = np.clip(shine, 0, 1)[:, :, None] * np.array([0.97, 0.985, 1.0])
+    return out
+
+
+def seated(mesh):
+    """the apron and what lies on it, as on the real machine (photos of its sister Spirit of 76): against the lockdown
+    bar, its front edge low, so "shoots again" can be read. The table's own is flat and 30 units further up"""
+    y = mesh.verts[:, 1].copy()
+    lower = np.clip((1927 - y) / (1927 - 1720), 0, 1)
+    mesh.verts[:, 2] -= 38 * lower
+    mesh.over = 0.2 + 0.36 * lower  # a ball still passes under it
+    mesh.verts[:, 1] += 30
+    return mesh
+
+
+def cabinet(table):
+    """the steel lockdown bar and side rails: the table has them for its VR cabinet, but no part of its desktop view"""
+    bar = primitive(table, 'VR_Cab_Lockdownbar', color=np.ones(3), texture=steel(), metal=True, opacity=1.0)
+    x, y = bar.verts[:, 0], bar.verts[:, 1]
+    bar.verts[:, 6] = (x - x.min()) / np.ptp(x)
+    bar.verts[:, 7] = (y - y.min()) / np.ptp(y)
+    rails = primitive(table, 'VR_Cab_Siderails', color=np.ones(3), texture=steel(), metal=True, opacity=1.0)
+    x, y = rails.verts[:, 0], rails.verts[:, 1]
+    left = x < table.width / 2
+    for side in (left, ~left):
+        rails.verts[side, 7] = (x[side] - x[side].min()) / np.ptp(x[side])
+    rails.verts[:, 6] = (y - y.min()) / np.ptp(y)
+    return [rails, bar]
+
+
 def build(table):
     """(solid, see-through) lists of meshes for everything that does not move"""
     solid, clear = [], []
     uv = lambda p: np.asarray(p) / [table.width, table.height]
 
     def skip(item):
-        return any(item.name.startswith(w) for w in LEFT_OUT) or item.name in TARGETS
+        return any(item.name.startswith(w) for w in LEFT_OUT) or item.name in TARGETS or item.name in ('Ramp3', 'Ramp4', 'Wall5bottom')
 
     # playfield, with the shadows the table's authors baked for it
     field = table.image(PLAYFIELD)
@@ -99,8 +138,9 @@ def build(table):
                 style.update(texture=table.image('SC_1'), color=np.ones(3))
             pts = np.array([p[:2] for p in item.drag_points()])
             half = item.f('WDBT') / 2
-            solid.append(quad(pts[:, 0].mean() - half, pts[:, 1].min(), pts[:, 0].mean() + half, pts[:, 1].max(),
-                              item.f('HTTP'), **dict(style, flat=True)))
+            card = quad(pts[:, 0].mean() - half, pts[:, 1].min(), pts[:, 0].mean() + half, pts[:, 1].max(),
+                        item.f('HTTP'), **dict(style, flat=True))
+            solid.append(seated(card) if item.name in ('InstructCard', 'ReplayCard') else card)
 
     for item in table.of_type('Primitive'):
         if skip(item) or not item.i('TVIS') or item.name == 'playfield_mesh':
@@ -116,6 +156,10 @@ def build(table):
             mesh.opacity, mesh.texture, mesh.color = 0.55, None, np.array([0.95, 0.95, 0.97])
         elif guide:
             mesh.opacity = 0.9
+        if item.name == 'Primitive13':
+            seated(mesh)
+        elif item.name == 'PlungerCover':
+            mesh.verts[:, 1] += 30
         (clear if post or guide else solid).append(mesh)
 
     # bumper bodies (VP draws these itself): skirt, body and ring; the caps are lamps
@@ -138,5 +182,6 @@ def build(table):
             r = np.where(np.arange(20) % 2 == 0, 21, 8)
             star = np.stack([x + r * np.cos(t), y + r * np.sin(t)], 1)
             solid.append(top(star, 3, uv, color=np.array([0.95, 0.95, 0.93])))
+    solid.extend(cabinet(table))
     clear.sort(key=lambda m: m.verts[:, 2].max())
     return solid, clear, shadows

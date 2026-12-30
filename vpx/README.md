@@ -22,6 +22,9 @@ neither the .vpx nor the converted files go into this repository.
 - The file's name field "New York (Gottlieb 1976)" selects the picture sizes 640x480, 1024x768 and 1440x1080.
 
 ## Differences from the Visual Pinball table (APPROXIMATION)
+- The steel lockdown bar and side rails come from the table's VR cabinet. The camera is lower than before (46 degrees),
+  and the apron sits 30 units further down with a low front edge, after photos of the sister machine Spirit of 76.
+- Each flipper stands 5 units nearer the middle than in the table (`CLOSER` in `build_newyork.py`).
 - The backglass file holds the glass unlit; it is lit here by an even set of soft lamps. The ball's steel look is drawn by the converter.
 - Scale: 1 VP unit = 0.012. Gravity, bumper and hole kicks are VP's values at that scale; the flippers' and plunger's
   strengths, the elasticities and the drag (Space Cadet's 0.2) are set by feel.

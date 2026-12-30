@@ -25,6 +25,7 @@ from vpxfile import Table
 
 SCALE = 0.012  # Visual Pinball units to the engine's (Space Cadet's ball is about 0.3 in radius, VP's is 25)
 BALL = 25
+CLOSER = 5  # each flipper's shift towards the middle
 SIZES = [(640, 480), (1024, 768), (1440, 1080)]
 WIDE, HIGH = 1440, 1080
 SUPER = 2  # the pictures are drawn at twice the largest size and reduced
@@ -72,9 +73,10 @@ class Builder:
         self.b2s = open(b2s, encoding='utf-8', errors='replace').read()
         self.dat = DataFile('New York (Gottlieb 1976)', 'Visual Pinball X table, converted for the Full Tilt engine')
         self.objects, self.sounds = [], {}
-        self.camera = Camera(self.table, SCALE, 52, 42)
-        edge = np.array([[x, y, z] for x in (-42, 994) for y, z in ((-5, 110), (0, 0), (1935, 60), (1900, 110))], float)
-        self.camera.fit(edge, (14 * SUPER, 10 * SUPER, 896 * SUPER, 1070 * SUPER))
+        self.camera = Camera(self.table, SCALE, 46, 42)
+        edge = np.array([[x, y, z] for x in (-23, 979) for y, z in ((-5, 110), (0, 0), (2072, 114))], float)
+        self.camera.fit(edge, (10 * SUPER, 24 * SUPER, 886 * SUPER, 1080 * SUPER))
+        edge = np.concatenate([edge, [[476, 2090, 135]]])  # the nearest point of the cabinet
         distances = self.camera.project(edge)[:, 3]
         self.near = distances.min() - 1.5
         self.depth_scale = 60000 / (distances.max() + 1.5 - self.near)
@@ -444,7 +446,7 @@ class Builder:
             hit = d.kicker(401, 1.0, 402, 0, 406, snd['target'])
             extra = (304, snd['targetreset']) if n in (1, 5) else ()
             self.part(1006, 'sw%d' % n, wall(self.solid_wall(items['sw%d' % n].outline())), floats(407, 0.25 if n < 5 else 0.5),
-                      *self.sprite([scenery.primitive(t, 'sw%dp' % n)]), attributes=(300, wood, 400, hit, *extra))
+                      *self.sprite([scenery.primitive(t, 'sw%dp' % n, color=np.ones(3) * 1.3)]), attributes=(300, wood, 400, hit, *extra))
 
         for item in t.of_type('Trigger'):
             if not item.name.startswith(('TriggerTop', 'TriggerLeft', 'TriggerRight', 'StarTrigger')) or item.name in ('TriggerLF', 'TriggerRF'):
@@ -472,6 +474,10 @@ class Builder:
             x, y = item.vec('VCEN')[:2]
             mesh = scenery.primitive(t, mesh_name)
             about = items[mesh_name].vec('VPOS')[:2]
+            # a little closer together than the table has them, at the user's wish
+            x += side * CLOSER
+            about = [about[0] + side * CLOSER, about[1]]
+            mesh.verts[:, 0] += side * CLOSER
             sweep = abs(item.f('ANGS') - item.f('ANGE'))
             states = [self.sprite([scenery.moved(mesh, turn=-side * sweep * k / 8, about=about)]) for k in range(9)]
             tips = []

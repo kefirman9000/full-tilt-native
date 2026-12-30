@@ -1040,7 +1040,7 @@ static const ColorRgba* ApplyBallShadows(gdrv_bitmap8* screen)
 		{
 			float radius = 25 * 0.012f; // the ball's, as in vpx/build_newyork.py
 			vector3 middle{}, nearer{};
-			nearer.Y = radius * 0.9f;
+			nearer.Y = radius * 1.15f;
 			front = std::max(0, proj::NormalizeDepth(proj::z_distance(middle)) - proj::NormalizeDepth(proj::z_distance(nearer)));
 		}
 		auto& r = ball->BmpRect;

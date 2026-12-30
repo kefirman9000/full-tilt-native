@@ -123,6 +123,8 @@ class Frame:
             w = np.stack([b0[inside], b1[inside], b2[inside]], 1) / p[:, 2]
             w /= w.sum(1, keepdims=True)
             z = w @ p[:, 3]
+            if getattr(mesh, 'over', None) is not None:
+                z = z - w @ mesh.over[tri]  # counts as nearer than it is
             near = z < self.depth[ys, xs]
             if not near.any():
                 continue

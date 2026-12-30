@@ -6,6 +6,10 @@
 
 **Game data is not included.** Copy your original game folders into `Put game files here` and start `FullTiltPinball.exe`: tables are found and sorted automatically.
 
+**New in 0.15.2: New York's cabinet**
+- The steel lockdown bar and side rails, a lower view of the table (the drop targets' digits can be read), the whole
+  "same player shoots again" sign, and the flippers slightly closer together. Needs a new conversion of the table.
+
 **New in 0.15.1: New York's looks**
 - The backglass is lit, its score reels roll from digit to digit, the ball looks like polished steel, and the lamps'
   glow is round (it ended in square edges); the ball's shadow is no longer cut off. The backglass, reels and ball need a
