@@ -6,6 +6,10 @@
 
 **Game data is not included.** Copy your original game folders into `Put game files here` and start `FullTiltPinball.exe`: tables are found and sorted automatically.
 
+**New in 0.18.3: New York's name**
+- New York stood in the library as "NEWYORK" when an early version of the launcher had added it. It gets its proper name; a name
+  of your own stays. The game window shows the name of a converted table, not "Space Cadet".
+
 **New in 0.18.2: New York's newer table files**
 - The table's picture (the steel bar at the front, the side rails) and its sounds are in the table's own files, not in the program:
   an update of the program does not bring them. New York's card now says so when its files are older ones.

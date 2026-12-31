@@ -290,6 +290,9 @@ int winmain::WinMain(LPCSTR lpCmdLine)
 
 		fullscrn::init();
 
+		if (pb::VpxTable)
+			SDL_SetWindowTitle(MainWindow, pb::VpxTableName.c_str());
+
 		pb::reset_table();
 		pb::firsttime_setup();
 
