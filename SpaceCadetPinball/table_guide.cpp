@@ -146,6 +146,16 @@ namespace
 			false
 		},
 		{
+			"TWILIGHT.DAT", "Twilight Zone",
+			"Twilight Zone (Bally, 1993), run by the machine's own program: one to four players, three balls each. The left "
+			"ramp lights the player piano, which gives the flashing panel of the door; the right ramp lights the slot machine, "
+			"which gives a random one. Both ramps spell G-U-M-B-A-L-L for the multiball: lock balls above the piano. When the "
+			"gumball arrow flashes, a shot up the right side lets a gumball out, perhaps the white Powerball; shot back in, it "
+			"starts Powerball Mania. The hitch-hiker lane lights Battle the Power on the small upper playfield, where the "
+			"flipper buttons work two magnets: throw the ball out at the top. Many left ramps light the extra ball.",
+			false
+		},
+		{
 			"CADET.DAT", "Space Cadet",
 			"Space Cadet plays with its full original rules: complete missions to rise in rank from Cadet to "
 			"Fleet Admiral. The launch ramp, hyperspace, wormholes, fuel lights, gravity well and black hole play "

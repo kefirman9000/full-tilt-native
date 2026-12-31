@@ -22,7 +22,7 @@ namespace
 		DmdHigh = 0x3FBC, DmdLine = 0x3FBD, DmdLow = 0x3FBE, DmdShown = 0x3FBF,
 		Coils25 = 0x3FE0, Coils1 = 0x3FE1, Coils17 = 0x3FE2, Coils9 = 0x3FE3,
 		LampRows = 0x3FE4, LampColumns = 0x3FE5, TriacPort = 0x3FE6, Jumpers = 0x3FE7, DoorPort = 0x3FE8,
-		SwitchRows = 0x3FE9, SwitchColumns = 0x3FEA,
+		SwitchRows = 0x3FE9, SwitchColumns = 0x3FEA, Coils37 = 0x3FEB, // the last on an extra board (Twilight Zone)
 		ShiftHigh = 0x3FF4, ShiftLow = 0x3FF5, ShiftBit = 0x3FF6, ShiftBit2 = 0x3FF7, FirqSource = 0x3FF8,
 		ClockHours = 0x3FFA, ClockMinutes = 0x3FFB, BankPort = 0x3FFC, LockPort = 0x3FFD, LockSize = 0x3FFE, CrossPort = 0x3FFF,
 	};
@@ -262,6 +262,8 @@ uint8_t WpcBoard::ReadPort(uint16_t a)
 		for (int c = 0; c < 8; c++)
 			if (Port[SwitchColumns - FirstPort] >> c & 1)
 				rows |= Matrix[c + 1] ^ Inverted[c + 1];
+		if (Port[Coils37 - FirstPort] & 0x80) // Twilight Zone's clock: coil 44 lets its light beams be read
+			rows |= Matrix[9] ^ Inverted[9];
 		return rows;
 	}
 	case ShiftHigh:
@@ -299,6 +301,7 @@ void WpcBoard::WritePort(uint16_t a, uint8_t v)
 	case Coils9: Coils(9, v); break;
 	case Coils17: Coils(17, v); break;
 	case Coils25: Coils(25, v); break;
+	case Coils37: Coils(37, v); break;
 	case LampRows: LampRow = v; break;
 	case LampColumns: LampColumn = v; break;
 	case TriacPort: Triac = v; break;

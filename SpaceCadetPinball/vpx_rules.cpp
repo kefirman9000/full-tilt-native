@@ -6,6 +6,7 @@
 #include "loader.h"
 #include "newyork.h"
 #include "pb.h"
+#include "romtable.h"
 #include "TBall.h"
 #include "TFlipper.h"
 #include "TFlipperEdge.h"
@@ -25,6 +26,10 @@ namespace
 		{"The Addams Family (Bally 1992)", addams::Link, addams::Clear, addams::Handle, addams::TableHandler,
 		 addams::Nudged, nullptr, addams::Loudness, addams::Frame, addams::Input, true},
 	};
+
+	// Any other table that has a wiring file and its machine's ROM
+	const vpx_rules::Rules Wired = {"", romtable::Link, romtable::Clear, romtable::Handle, romtable::TableHandler, romtable::Nudged, nullptr,
+	                                romtable::Loudness, romtable::Frame, romtable::Input, true};
 
 	const vpx_rules::Rules* Active = nullptr;
 	std::map<int, std::vector<int>> AllRecordings; // sound -> all its recordings
@@ -85,6 +90,14 @@ bool vpx_rules::Link(TPinballTable* table)
 			Active = &rules;
 			return rules.Link(table);
 		}
+	if (romtable::Exists())
+	{
+		Active = &Wired;
+		if (romtable::Link(table))
+			return true;
+		Active = nullptr;
+		return false;
+	}
 	ftlog::Line("Visual Pinball table without rules of its own: " + pb::VpxTableName);
 	return false;
 }

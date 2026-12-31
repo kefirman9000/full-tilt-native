@@ -71,6 +71,8 @@ set(SOURCE_FILES
         SpaceCadetPinball/newyork.cpp
         SpaceCadetPinball/newyork.h
         SpaceCadetPinball/addams.cpp
+        SpaceCadetPinball/romtable.cpp
+        SpaceCadetPinball/romtable.h
         SpaceCadetPinball/addams.h
         SpaceCadetPinball/m6809.cpp
         SpaceCadetPinball/m6809.h

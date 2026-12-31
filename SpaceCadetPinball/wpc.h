@@ -16,14 +16,14 @@ public:
 	void PowerOn();
 	void Run(double seconds);
 
-	void Switch(int number, bool closed);       // 11..88, as in the manual; optos are turned round here
+	void Switch(int number, bool closed);       // 11..88, as in the manual, 91..98 the clock's; optos are turned round here
 	void Pulse(int number, double seconds = 0.04);
 	bool SwitchState(int number) const;
 	void SetOpto(int number);                   // closed while no ball is there
 	void Cabinet(int bit, bool closed);         // coin door: 0-2 coins, 3 the fourth, 4 escape, 5 down, 6 up, 7 enter
 	void FlipperButton(int bit, bool closed);   // Fliptronics input column
 
-	bool Coil(int number) const;                // 1..28; on, or was within the last moments
+	bool Coil(int number) const;                // 1..28, 37..44 on the extra driver board; on, or was within the last moments
 	bool CoilNow(int number) const { return CoilOn[number]; } // for motors, which stop at once
 	bool TakeCoil(int number);                  // true once for every time it was switched on
 	uint8_t FlipperCoils() const { return Flippers; }
@@ -61,8 +61,8 @@ private:
 	struct Timed { int Switch; uint64_t Until; };
 	std::vector<Timed> Pulses;
 
-	bool CoilOn[33] = {}, CoilFired[33] = {};
-	uint64_t CoilTime[33] = {};
+	bool CoilOn[45] = {}, CoilFired[45] = {};
+	uint64_t CoilTime[45] = {};
 	uint8_t LampRow = 0, LampColumn = 0;
 	double LampSum[8][8] = {};
 	float LampLevel[8][8] = {};

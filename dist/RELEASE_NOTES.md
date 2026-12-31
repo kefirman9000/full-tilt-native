@@ -6,6 +6,14 @@
 
 **Game data is not included.** Copy your original game folders into `Put game files here` and start `FullTiltPinball.exe`: tables are found and sorted automatically.
 
+**New in 0.17.0: Twilight Zone (Bally, 1993)**
+- A new table with its real rules, run by the machine's own program as The Addams Family is: display, music and speech, the
+  door, the slot machine, both ramps with their diverters, the three-ball lock and multiball, the working clock, the gumball machine
+  with the white Powerball, and the upper playfield with its two magnets.
+- It was made by a new converter, `vpx/convert.py`, which works from any Visual Pinball X table; you need your own copy of the table
+  (version 2.1) and the ROM set (`tz_94ch`). The table's art and sounds and the ROMs are not included.
+- First version: tested by the engine's automatic player on Linux, not yet played by a person on Windows.
+
 **New in 0.16.2: better flippers, and updates without a second window**
 - New York and The Addams Family: the flippers no longer stutter when they hit the ball. They are stronger, and when you
   flip now decides how hard and where the shot goes. No new conversion of the tables is needed.

@@ -1,0 +1,115 @@
+# Twilight Zone (Bally 1993), for ninuzzu's Visual Pinball table 2.1 and the ROM set tz_94ch: what the script does not say
+# plainly. The lines are explained in ../WIRING.md. Coils and switches are the machine's own numbers.
+cpu tz_94ch.rom
+sound tzu18_l2.rom tzu15_l2.rom tzu14_l2.rom
+ram 0086 03b2 03b3 16a0
+opto 71 72 73 74 75 76 81 82 83 86 87
+closed 22 24
+flipper lowerright RightFlipper
+flipper lowerleft LeftFlipper
+flipper upperright RightMiniFlipper
+flipper upperleft LeftMiniFlipper
+
+# balls: six, three of them in the gumball machine, one of all is white (ceramic)
+balls 6
+trough 15 16 17 25
+metalball 26
+outhole 18 8
+serve 9
+lane 27
+servehold 16 autofire
+store 24 55 3 gumball_exit
+clock 43 42
+hands clockLarge clockShort
+coilsound 7 knocker
+
+# rollovers that only the prototype had, and helpers of the script
+skip sw82 sw86 sw27 sw26
+# the right ramp's model: its own way below
+skip MetalRamp1
+
+# left ramp, with its diverter (coil 27)
+mouth left_ramp 384 468 542 468
+way left_ramp 0 fork 27 left_ramp_right left_ramp_left : Ramp432 Ramp433 Ramp434
+way left_ramp_left 250 drop 0 1 700 : Ramp435 Ramp437 Ramp361
+way left_ramp_right 250 drop 0 1 700 : Ramp436 Ramp438 Ramp394
+# right ramp: a metal model, its middle line measured; its diverter (coil 5) lets the ball on to the upper playfield
+mouth right_ramp 542 468 672 468
+rail right_ramp 0 fork 5 to_the_power right_ramp_off
+points right_ramp 615 468 0 612 420 10 606 360 25 604 310 45 610 260 64 630 215 85 665 175 108 715 152 122 765 160 130 800 195 134 812 240 135 812 292 137 809 320 137 797 372 136 788 390 136 769 409 136 718 428 135 355 494 133
+contact right_ramp 73 814 292
+rail right_ramp_off 200 drop 0 1 300
+points right_ramp_off 355 494 133 343 460 55 343 450 0
+rail to_the_power 250 drop -1 0.2 400 1
+points to_the_power 355 494 133 140 533 132
+# the upper playfield: out at the top is a win, out at the bottom falls to the bumpers
+exit 1 140 612 235 612 rail camera
+exit 1 330 1019 -5 1019 drop 0 1 500 0 0.3
+magnet 25 109 914 195 70 1 once
+magnet 26 257 915 195 70 1 once
+magnet 21 338 338 150 67 0 grab
+magnet 23 968 474 100 63 0 grab
+
+# subways to the slot machine
+hole dead_end 101 447 22 0 41
+rail dead_end 500 hold slot
+points dead_end 101 447 0 120 440 -62 87 658 -62 184 797 -62 433 918 -62 525 956 -62 697 1026 -62 723 1104 -72
+contact dead_end 57 477 935 metal
+hole camera 183 607 30
+rail camera 500 hold slot
+points camera 183 607 0 170 706 -62 184 797 -62 433 918 -62 525 956 -62 697 1026 -62 723 1104 -72
+contact camera 42 200 819
+contact camera 57 477 935 metal
+hole piano 834 540 34
+rail piano 500 hold slot
+points piano 834 540 0 800 565 -62 584 660 -62 536 711 -62 491 875 -62 482 897 -62 525 956 -62 697 1026 -62 723 1104 -72
+contact piano 43 700 605
+contact piano 57 510 945 metal
+hole shooter_hole 1039 853 24
+rail shooter_hole 500 hold slot
+points shooter_hole 1039 853 0 1030 865 -62 816 1035 -62 761 1042 -62 723 1104 -72
+hole slot_machine 738 927 28
+rail slot_machine 500 hold slot
+points slot_machine 738 927 0 738 1000 -72 723 1104 -72
+hold slot 58 723 1104 -72 1 rail slot_out
+# out of the slot machine, towards the flippers. Speed and spread by feel (APPROXIMATION)
+rail slot_out 2200 kick -0.38 0.925 1500 0 0.03
+points slot_out 723 1104 -72 738 960 -40 738 930 0 715 1010 0
+
+# the lock: three balls behind each other
+mouth lock 700 292 772 292
+way lock 150 hold lock_upper : Ramp1
+hold lock_upper 85 845 248 10 0 drop 0 1 200
+hold lock_center 84 834 310 10 0 drop 0 1 200
+hold lock_lower 88 825 380 10 15 kick 0.99 -0.03 1000 0 0.05
+behind lock_upper lock_center
+behind lock_center lock_lower
+
+hole rocket 892 1368 24
+rail rocket 300 hold rocket
+points rocket 880 1366 0 892 1368 0
+hold rocket 28 892 1368 0 2 kick -0.985 -0.17 3500 0 0.05
+
+# the automatic kicker beside the plunger; the ramp's right exit leads to it too
+hole autofire 965 1930 34
+rail autofire 300 hold autofire
+points autofire 965 1920 0 965 1948 0
+hold autofire 72 965 1948 0 3 kick 0 -1 4600 0 0.01
+
+# its lane climbs a little ramp (Ramp381) and passes over the low rail Wall134 into the right loop
+mouth over_the_rail 928 1090 1000 1090
+rail over_the_rail 0 drop -0.05 -1 6000
+points over_the_rail 963 1090 0 964 902 31 975 760 31 978 600 31 976 560 0
+
+# into the gumball machine and out of it
+wallon 6 GumballDiverter@on
+walloff 6 GumballDiverter@off
+hole popper 659 243 30 0 51
+rail popper 500 hold popper
+points popper 659 243 0 640 235 -60 336 87 -130
+hold popper 74 336 87 -130 4 rail popper_up
+rail popper_up 900 store
+points popper_up 336 87 -130 330 75 190 195 60 188 195 150 186
+contact popper_up 87 195 87
+rail gumball_exit 200 drop 0.3 1 400
+points gumball_exit 209 273 95 215 291 60 225 330 0

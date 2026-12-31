@@ -1,16 +1,20 @@
 """Converts a Visual Pinball X table by itself: no scene file, no names, nothing set for one table.
 
-    python3 convert.py TABLE.vpx OUT_FOLDER [--picture]
+    python3 convert.py TABLE.vpx OUT_FOLDER [--name TWILIGHT] [--wiring wiring/twilight_zone.txt] [--rom SET.zip] [--picture]
 
-A trial of how far that goes. Everything comes from the parts' own properties, and from the script where it says plainly
-what belongs together (which model turns with which flipper, where a hole throws the ball). The table then runs on the
-engine's generic rules. OUT_FOLDER/convert.txt says what was used and what was left out, and why.
+Everything comes from the parts' own properties, and from the script where it says plainly
+what belongs together (which model turns with which flipper, where a hole throws the ball, which switch, lamp and coil is
+what). Without --wiring the table runs on the engine's generic rules. With it and the machine's ROM set, the machine's own
+program runs it (SpaceCadetPinball/romtable.cpp): NAME.WIR is written from the script and that file, see WIRING.md.
+OUT_FOLDER/convert.txt says what was used and what was left out, and why.
 --picture draws only the table's picture. What it guesses is marked APPROXIMATION.
 """
 import collections
 import os
 import re
+import struct
 import sys
+import zipfile
 
 import numpy as np
 from PIL import Image
@@ -23,6 +27,8 @@ from scene import Frame, Mesh, circle, quad, sides, top, tube
 import vpxfile
 
 RIGHT = 897  # the table's picture ends here, the panel begins
+PANEL = (904, 12, 524)     # x, y, width at 1440 x 1080
+DISPLAY = (910, 18, 512, 128)  # the dot matrix, four pixels a dot at the largest size
 
 # what a sound is for, by its name in the table: the first that is there
 SOUNDS = {'flipup_l': (r'(left)?flip\w*up', 0.5), 'flipup_r': (r'(right)?flip\w*up', 0.5), 'flipdown_l': (r'flip\w*down', 0.5),
@@ -34,12 +40,19 @@ SOUNDS = {'flipup_l': (r'(left)?flip\w*up', 0.5), 'flipup_r': (r'(right)?flip\w*
 
 
 class Converter(TableBuilder):
-    def __init__(self, vpx, out):
+    def __init__(self, vpx, out, wiring=None):
         name = re.sub(r'\.vpx$', '', os.path.basename(vpx), flags=re.I)
         super().__init__(vpx, None, out, re.sub(r'[_\s]+', ' ', name)[:48], elevation=50)
         self.script = '\n'.join(line.split("'")[0] for line in
                                 self.table.data['CODE'].decode('latin1').replace('\r\n', '\n').split('\n'))
         self.notes = collections.OrderedDict()
+        self.plan = []
+        self.wiring, self.lines, self.skipped, self.hands = None, [], set(), []
+        if wiring:
+            with open(wiring, encoding='utf-8') as f:
+                self.wiring = [line.split('#')[0].split() for line in f if line.split('#')[0].strip()]
+            self.skipped = {name for line in self.wiring if line[0] == 'skip' for name in line[1:]}
+        self.upper = self.upper_playfield()
         w, h = self.table.width, self.table.height
         self.look_at([[x, y, z] for x in (-20, w + 20) for y, z in ((0, 170), (0, 0), (h, 60))], (8, 14, 890, 1072),
                      nearest=[[w / 2, h, 300]])
@@ -48,6 +61,46 @@ class Converter(TableBuilder):
         self.notes.setdefault((what, why), []).append(item if isinstance(item, str) else item.name)
 
     # ---- what the file says about a part ----
+
+    def upper_playfield(self):
+        """the surface that carries at least three rollovers above the ramps' feet, or None"""
+        stands = collections.Counter(i.text('SURF') for i in self.table.of_type('Trigger') if self.events(i.name))
+        for name, count in stands.most_common():
+            item = self.table.items.get(name)
+            if count >= 3 and item is not None and item.type == 'Surface' and item.f('HTTP') > 60:
+                return item
+        return None
+
+    def on_upper(self, points):
+        if self.upper is None:
+            return False
+        p, q = np.asarray(points)[:, :2], self.upper.outline()
+        lo, hi = q.min(0) - 25, q.max(0) + 25
+        return bool((p.min(0) >= lo).all() and (p.max(0) <= hi).all())
+
+    def switch(self, name):
+        """the switch a part closes, by its _Hit routine, or None"""
+        body = re.search(r'sub\s+%s_(?:hit|slingshot|spin)\b(.*?)end\s+sub' % re.escape(name), self.script, re.I | re.S)
+        found = body and re.search(r'PulseSw\s*\(?\s*(\d+)|Controller\.Switch\s*\(\s*(\d+)\s*\)\s*=\s*(?:1|true)', body.group(1), re.I)
+        return int(found.group(1) or found.group(2)) if found else None
+
+    def lights(self):
+        """({lamp: [lights]}, {coil: [lights]}) from JP's lamp routines: `NFadeL 12, l12`, and `SetLamp 117,` for coils"""
+        lamps, coils = {}, {}
+        names = {n.lower(): i for n, i in self.table.items.items()}
+        by_coil = {int(number): int(coil) for coil, number in
+                   re.findall(r'SolCallback\s*\(\s*(\d+)\s*\)\s*=\s*"\s*SetLamp\s+(\d+)', self.script, re.I)}
+        for number, name in re.findall(r'(?:NFade\w+|FadeL\w*|Flashm?)\s+(\d+)\s*,\s*(\w+)', self.script, re.I):
+            item = names.get(name.lower())
+            if item is None or item.type != 'Light':
+                continue
+            number = int(number)
+            if number in by_coil:
+                coil = by_coil[number]
+                coils.setdefault(coil - 14 if coil > 50 else coil, []).append(item)  # VPinMAME's 51.. are 37.. on the extra board
+            elif number < 90:
+                lamps.setdefault(number, []).append(item)
+        return lamps, coils
 
     def level(self, item):
         """the height of the surface or ramp a part stands on"""
@@ -198,9 +251,25 @@ class Converter(TableBuilder):
         shade = np.linspace(0, 1, HIGH * s)[:, None, None]
         frame.color[:, RIGHT * s:] = np.array([0.07, 0.08, 0.12]) * (1 - shade) + np.array([0.02, 0.02, 0.03]) * shade
         self.boxes = [(910, 164, 512, 58), (910, 228, 512, 58)]
+        x, y, w = PANEL
+        frame.color[y * s:(y + 140) * s, x * s:(x + w) * s] = 0.02
+        art = self.table.image(self.table.data['IMAG'][4:].decode('latin1')) if len(self.table.data.get('IMAG', b'')) > 4 else None
+        if art is not None:  # below the display the playfield's middle, in its own colours
+            top_y, high, (h, across) = 300, HIGH - 312, art.shape[:2]
+            tall = 0.5 * self.table.width * high / w / self.table.height
+            middle = 0.62
+            self.paste(frame.color, art[int((middle - tall / 2) * h):int((middle + tall / 2) * h), int(0.25 * across):int(0.75 * across)],
+                       x, top_y, w, high)
         for x, y, w, h in self.boxes:
             frame.color[y * s:(y + h) * s, x * s:(x + w) * s] = 0
         self.base = frame
+        if self.wiring is not None:
+            done = set()
+            for items in self.lights()[0].values():
+                for item in items:
+                    if item.name not in done and len(item.points) > 2 and np.ptp(item.outline(step=30), axis=0).max() < 130 and self.level(item) < 30:
+                        done.add(item.name)
+                        self.insert(frame.color, item, dark=True)
 
     # ---- the parts ----
 
@@ -209,6 +278,8 @@ class Converter(TableBuilder):
         turning = self.turning()
         flippers = [i for i in t.of_type('Flipper') if self.is_flipper(i)]
         moving = {m for f in flippers for m, _ in turning.get(f.name, [])}
+        self.hands = next((line[1:3] for line in self.wiring or [] if line[0] == 'hands'), [])
+        moving |= set(self.hands)
         self.low = max((i.vec('VCEN')[1] for i in flippers), default=t.height * 0.85)
         self.draw_table(moving)
         shot = Image.fromarray((np.clip(self.base.color, 0, 1) * 255).astype(np.uint8))
@@ -245,6 +316,9 @@ class Converter(TableBuilder):
             x, y = item.vec('VCEN')[:2]
             if not self.events(item.name) or not item.i('EBLD', 1):
                 continue
+            if self.wiring is not None:
+                self.zone(item)
+                continue
             if abs(self.level(item)) > 30:
                 self.note('left out', item, 'on another level')
                 continue
@@ -254,7 +328,11 @@ class Converter(TableBuilder):
             self.part(1015, item.name, wall(outer), wall(inner, 603), attributes=(304, snd['rollover']))
             self.note('rollover', item)
 
-        self.holes(snd)
+        if self.wiring is None:
+            self.holes(snd)
+        else:
+            self.lamps()
+            self.moving_parts(metal)
         for item in flippers:
             self.flipper(item, turning.get(item.name, []), snd)
         self.lane(snd, metal)
@@ -263,8 +341,181 @@ class Converter(TableBuilder):
             for r, (w, _) in enumerate(SIZES):
                 box = [round(k * w / WIDE) for k in self.boxes[n]]
                 d.add([value(200)] + ([label(name)] if r == 0 else []) + [shorts(1500, *box, 0, 0, 0)])
+        if self.wiring is not None:
+            x, y, w, h = DISPLAY  # the engine paints the dots into this picture
+            mask = np.zeros(self.base.depth.shape, bool)
+            mask[y * SUPER:(y + h) * SUPER, x * SUPER:(x + w) * SUPER] = True
+            depth = np.full(self.base.depth.shape, self.near + 100 / self.depth_scale, np.float32)
+            self.part(1050, 'Display', *self.pictures(self.base.color, depth, mask))
         self.add_object_list()
-        self.write('VPXTABLE.DAT')
+        shown = Image.fromarray((np.clip(self.base.color[120 * SUPER:720 * SUPER, 50 * SUPER:850 * SUPER], 0, 1) * 255).astype(np.uint8))
+        shown.resize((320, 240), Image.LANCZOS).save(os.path.join(self.out, self.stem + '.BMP'))
+        self.write(self.stem + '.DAT')
+        if self.wiring is not None:
+            self.write_wiring()
+        self.draw_plan()
+
+    # ---- the wiring ----
+
+    def zone(self, item):
+        number, z = self.switch(item.name), self.level(item)
+        if number is None or item.name in self.skipped:
+            return
+        x, y = item.vec('VCEN')[:2]
+        upper = self.upper is not None and item.text('SURF') == self.upper.name
+        if abs(z) > 30 and not upper:
+            self.note('on a way', item)
+            return
+        self.lines.append('zone %d %.0f %.0f %.0f %d' % (number, x, y, max(item.f('RADI') * 0.8, 18), upper))
+        self.note('zone', item)
+
+    def way_points(self, names):
+        """the middle line of the table's ramps, one after the other; -NAME: from its top end"""
+        out = []
+        for name in names:
+            item = self.table.items[name.lstrip('-')]
+            path = item.outline(closed=False, step=60)
+            run = np.concatenate([[0], np.cumsum(np.linalg.norm(np.diff(path, axis=0), axis=1))])
+            z = item.f('HTBT') + (item.f('HTTP') - item.f('HTBT')) * run / max(run[-1], 1e-9)
+            points = np.column_stack([path, z])
+            if name.startswith('-'):
+                points = points[::-1]
+            for p in points:
+                if not out or np.linalg.norm(p[:2] - out[-1][:2]) > 8:
+                    out.append(p)
+        return out
+
+    def write_wiring(self):
+        """NAME.WIR: what the script says, then the wiring file's own lines"""
+        t = self.table
+        out = ['title ' + self.dat.app_name, 'size %.3f %.3f' % (t.width, t.height), 'drain %.0f %.0f' % self.drain_line]
+        for kind in ('Surface', 'HitTarget', 'Bumper'):
+            for item in t.of_type(kind):
+                number = self.switch(item.name)
+                if number is not None and item.name not in self.skipped:
+                    out.append('touch %s %d' % (item.name, number))
+        if self.upper is not None:
+            out.append('level 1 %.0f' % self.upper.f('HTTP'))
+        out += self.lines
+        surfaces = {}
+        for item in t.of_type('Trigger'):
+            number = self.switch(item.name)
+            if number is not None and item.name not in self.skipped:
+                surfaces.setdefault(item.text('SURF'), []).append((number, *item.vec('VCEN')[:2]))
+        for line in self.wiring:
+            if line[0] in ('skip', 'hands'):
+                continue
+            if line[0] == 'way':  # way NAME least GOAL... : RAMP RAMP ...
+                at = line.index(':')
+                points = self.way_points(line[at + 1:])
+                out.append('rail ' + ' '.join(line[1:at]))
+                out.append('points %s ' % line[1] + ' '.join('%.0f %.0f %.0f' % tuple(p) for p in points))
+                for name in line[at + 1:]:
+                    out += ['contact %s %d %.0f %.0f' % (line[1], *c) for c in surfaces.get(name.lstrip('-'), [])]
+            else:
+                out.append(' '.join(line))
+        with open(os.path.join(self.out, self.stem + '.WIR'), 'w', encoding='utf-8') as f:
+            f.write('\n'.join(out) + '\n')
+
+    def copy_roms(self, source):
+        names = [n for line in self.wiring if line[0] in ('cpu', 'sound') for n in line[1:]]
+        with zipfile.ZipFile(source) as z:
+            inside = {os.path.basename(n).lower(): n for n in z.namelist()}
+            for name in names:
+                if name.lower() not in inside:
+                    sys.exit('%s is not in the ROM set' % name)
+                with open(os.path.join(self.out, name), 'wb') as f:
+                    f.write(z.read(inside[name.lower()]))
+
+    # ---- lamps ----
+
+    @staticmethod
+    def rgb(item, tag='COLR'):
+        return np.frombuffer(item.rec[tag][:3], np.uint8) / 255.0 if tag in item.rec else np.ones(3)
+
+    def glow(self, color, item, strength):
+        """a light in the air or a wide one: a soft round glow (APPROXIMATION of VP's falloff)"""
+        x, y = item.vec('VCEN')[:2]
+        z = self.level(item) + max(item.f('BHHI', 28), 0)
+        reach = float(np.clip(item.f('RADI', 50) * 0.45, 22, 110))
+        spot = self.camera.project(np.array([[x, y, z], [x - reach, y, z], [x + reach, y, z]], float))
+        r = max(abs(spot[2, 0] - spot[1, 0]) / 2, 2)
+        cx, cy = spot[0, :2]
+        x0, x1 = max(int(cx - 2 * r), 0), min(int(cx + 2 * r), RIGHT * SUPER)
+        y0, y1 = max(int(cy - 2 * r), 0), min(int(cy + 2 * r), HIGH * SUPER)
+        if x0 >= x1 or y0 >= y1:
+            return
+        ys, xs = np.mgrid[y0:y1, x0:x1]
+        near = strength * np.clip(1 - np.hypot(xs - cx, ys - cy) / r / 2, 0, 1)[:, :, None] ** 2
+        tint = self.rgb(item)
+        tint = tint / max(tint.max(), 0.3)
+        part = color[y0:y1, x0:x1]
+        color[y0:y1, x0:x1] = np.clip(part * (1 + 1.1 * near) + tint * near * 0.6, 0, 1)
+
+    def insert(self, color, item, dark=False):
+        """a lamp under the playfield: its outline lights up. dark: the unlit insert, for the table's own picture, as the
+        art shows them fully coloured"""
+        ground, poly = self.base.ground, item.outline(step=6)
+        lo, hi = poly.min(0) - 14, poly.max(0) + 14
+        with np.errstate(invalid='ignore'):
+            ys, xs = np.nonzero((ground[:, :, 0] > lo[0]) & (ground[:, :, 0] < hi[0]) & (ground[:, :, 1] > lo[1]) & (ground[:, :, 1] < hi[1]))
+        if not len(ys):
+            return False
+        spot = ground[ys, xs]
+        inside, gap = np.zeros(len(spot), bool), np.full(len(spot), 1e9)
+        for p, q in zip(poly, np.roll(poly, -1, 0)):
+            cross = (p[1] > spot[:, 1]) != (q[1] > spot[:, 1])
+            with np.errstate(divide='ignore', invalid='ignore'):
+                inside ^= cross & (spot[:, 0] < (q[0] - p[0]) * (spot[:, 1] - p[1]) / (q[1] - p[1]) + p[0])
+            d = q - p
+            t = np.clip(((spot - p) @ d) / max(d @ d, 1e-9), 0, 1)
+            gap = np.minimum(gap, np.linalg.norm(spot - p - t[:, None] * d, axis=1))
+        if dark:
+            color[ys[inside], xs[inside]] *= 0.55
+            return True
+        tint = self.rgb(item)
+        halo = (np.exp(-np.where(inside, 0, gap) / 5) * (gap < 14))[:, None]
+        old = color[ys, xs]
+        lit = np.clip(old / 0.55 * 1.12 + tint * (0.05 + 0.10 * old.max(1, keepdims=True) / 0.55), 0, 1)
+        color[ys, xs] = np.where(inside[:, None], lit, np.clip(old + tint * halo * 0.16, 0, 1))
+        return True
+
+    def lamps(self):
+        lamps, coils = self.lights()
+
+        def is_insert(item):
+            return len(item.points) > 2 and np.ptp(item.outline(step=30), axis=0).max() < 130 and self.level(item) < 30
+        for letter, group in (('L', lamps), ('F', coils)):
+            for number, items in sorted(group.items()):
+                color, drawn = self.base.color.copy(), False
+                for item in items:
+                    if letter == 'L' and is_insert(item) and self.insert(color, item):
+                        drawn = True
+                    else:
+                        self.glow(color, item, 1.0 if letter == 'L' else 1.3)
+                        drawn = True
+                mask = np.abs(color - self.base.color).max(2) > (0.02 if letter == 'L' else 0.06)
+                if drawn and mask.any():
+                    self.part(1002, '%s%d' % (letter, number), *self.pictures(color, self.base.depth, mask))
+                    self.note('lamp' if letter == 'L' else 'flasher', str(number))
+        print('lamps drawn')
+
+    def moving_parts(self, metal):
+        t = self.table
+        for line in self.wiring:
+            if line[0] in ('wallon', 'walloff'):  # a diverter made from a flipper: a wall where it stands
+                item = t.items[line[2].split('@')[0]]
+                a = np.radians(item.f('ANGE' if line[0] == 'wallon' else 'ANGS'))
+                x, y = item.vec('VCEN')[:2]
+                tip = np.array([x + np.sin(a) * item.f('FLPR'), y - np.cos(a) * item.f('FLPR')])
+                self.part(1000, line[2], wall(self.solid_wall(self.ribbon(np.array([[x, y], tip]), 5))), attributes=(300, metal))
+        if self.hands:
+            states = []
+            for k in range(72):  # ten minutes each
+                for name, angle in zip(self.hands, (k * 60 % 360, k * 5 - 45)):  # UpdateClock
+                    t.items[name].rec['RTV1'] = struct.pack('<f', angle)
+                states.append(self.sprite([primitive(t, name, opacity=1.0) for name in self.hands], nudge=0.02))
+            self.part(1050, 'Clock', states=states)
 
     def sound_names(self):
         out = []
@@ -283,14 +534,27 @@ class Converter(TableBuilder):
     def walls(self, rubber, metal, snd):
         t = self.table
 
-        def still(item, points, material, attributes=()):
-            self.part(1000, item.name[:30], wall(self.solid_wall(points)), attributes=(300, material, *attributes))
-            self.note('wall', item)
+        def still(item, points, material, attributes=(), upper=False):
+            if item.name in self.skipped:
+                return
+            layer = (602, 1) if upper else ()
+            self.plan.append((item.name, points, upper))
+            self.part(1000, item.name[:30], wall(self.solid_wall(points)), attributes=(300, material, *attributes, *layer))
+            self.note('wall of the upper playfield' if upper else 'wall', item)
+        height = self.upper.f('HTTP') if self.upper is not None else None
 
         for item in t.of_type('Surface'):
             z0, z1 = item.f('HTBT'), item.f('HTTP')
             poly = item.outline(step=14)
             if not self.on_table(poly, -5) or not item.i('CLDW', 1):
+                continue
+            area = abs(np.sum(poly[:, 0] * np.roll(poly[:, 1], -1) - np.roll(poly[:, 0], -1) * poly[:, 1])) / 2
+            around = np.linalg.norm(poly - np.roll(poly, 1, 0), axis=1).sum()
+            if z1 - z0 < 2 and area / around > 12:
+                self.note('left out', item, 'a floor')
+                continue
+            if height and item is not self.upper and z0 > 60 and z0 <= height + 20 <= z1 and self.on_upper(poly):
+                still(item, poly, metal, upper=True)
                 continue
             if z1 < 12 or z0 > 40:
                 self.note('left out', item, 'above or below the ball')
@@ -303,6 +567,8 @@ class Converter(TableBuilder):
         for item in t.of_type('Rubber'):
             if item.i('CLDR', 1) and 10 < item.f('HTTP') < 50:
                 still(item, self.grown(item.outline(step=30), (item.i('WDTP') or 8) / 2), rubber)
+            elif height and item.i('CLDR', 1) and height + 5 < item.f('HTTP') < height + 50 and self.on_upper(item.outline(step=30)):
+                still(item, self.grown(item.outline(step=30), (item.i('WDTP') or 8) / 2), rubber, upper=True)
         for item in t.of_type('Ramp'):
             low, wide = min(item.f('HTBT'), item.f('HTTP')), max(item.f('WDBT'), item.f('WDTP'))
             if not item.i('CLDR') or len(item.outline(closed=False, step=14)) < 2:
@@ -372,7 +638,6 @@ class Converter(TableBuilder):
             angle = start + (end - start) * k / 8
             meshes = []
             for model, axis in models:
-                import struct
                 t.items[model].rec['RTV%d' % axis] = struct.pack('<f', angle)
                 meshes.append(primitive(t, model, opacity=1.0))
             if not meshes:
@@ -422,6 +687,7 @@ class Converter(TableBuilder):
         self.note('plunger', item)
         low = self.low
         # everything below the flippers and the outlanes is the drain
+        self.drain_line = (low + 178, x - half - 12)
         self.part(1007, 'Drain', wall(self.world([(20, low + 170), (x - half - 12, low + 170)])[::-1]), floats(407, 0.5),
                   attributes=(304, snd['drain']))
         # the zones that tell the engine's own player when to flip, above the two lowest flippers (APPROXIMATION)
@@ -445,6 +711,30 @@ class Converter(TableBuilder):
                       attributes=(300, metal, 406, snd['gate']))
             self.note('gate', item)
 
+    def draw_plan(self):
+        """plan.png: the table from above, its walls (upper playfield: blue) and the wiring's ways, holes and rollovers"""
+        from PIL import ImageDraw
+        size = (int(self.table.width), int(self.table.height))
+        art = self.table.image(self.table.data['IMAG'][4:].decode('latin1')) if len(self.table.data.get('IMAG', b'')) > 4 else None
+        plan = Image.fromarray((np.clip(art[:, :, :3], 0, 1) * 90 + 150).astype(np.uint8)).resize(size) if art is not None else Image.new('RGB', size, 'white')
+        draw = ImageDraw.Draw(plan)
+        for name, points, upper in self.plan:
+            p = [tuple(q[:2]) for q in points]
+            draw.line(p + p[:1], fill=(0, 60, 255) if upper else (0, 0, 0), width=2)
+            draw.text(p[0], name, fill=(120, 0, 0))
+        path = os.path.join(self.out, self.stem + '.WIR')
+        for line in open(path, encoding='utf-8') if self.wiring is not None else []:
+            w = line.split()
+            if w[0] == 'points':
+                draw.line([(float(w[k]), float(w[k + 1])) for k in range(2, len(w) - 2, 3)], fill=(0, 140, 0), width=3)
+            elif w[0] in ('hole', 'zone'):
+                x, y, reach = map(float, w[2:5])
+                draw.ellipse((x - reach, y - reach, x + reach, y + reach), outline=(220, 0, 0) if w[0] == 'hole' else (200, 0, 200), width=2)
+                draw.text((x - 8, y - 5), w[1], fill=(200, 0, 0))
+            elif w[0] in ('mouth', 'exit'):
+                draw.line([tuple(map(float, w[2:4])), tuple(map(float, w[4:6]))], fill=(255, 120, 0), width=4)
+        plan.save(os.path.join(self.out, 'plan.png'))
+
     def report(self):
         lines = ['Converted by itself: ' + self.table.ole.fp.name if hasattr(self.table.ole, 'fp') else 'Converted by itself', '']
         for (what, why), names in self.notes.items():
@@ -456,9 +746,19 @@ class Converter(TableBuilder):
 
 
 if __name__ == '__main__':
-    if len(sys.argv) < 3:
-        sys.exit(__doc__)
-    os.makedirs(sys.argv[2], exist_ok=True)
-    converter = Converter(sys.argv[1], sys.argv[2])
-    converter.convert('--picture' in sys.argv)
+    import argparse
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument('table')
+    parser.add_argument('out')
+    parser.add_argument('--name', default='VPXTABLE')
+    parser.add_argument('--wiring')
+    parser.add_argument('--rom')
+    parser.add_argument('--picture', action='store_true')
+    args = parser.parse_args()
+    os.makedirs(args.out, exist_ok=True)
+    converter = Converter(args.table, args.out, args.wiring)
+    converter.stem = args.name
+    if args.rom:
+        converter.copy_roms(args.rom)
+    converter.convert(args.picture)
     print(converter.report())

@@ -121,6 +121,7 @@ static const KnownTable KnownTables[] =
 	{"PIRATES.DAT", "Skulduggery", "Skulduggery", "Full Tilt! Pinball", "Playable - full original rules", true, 60},
 	{"NEWYORK.DAT", "NewYork", "New York", "Gottlieb 1976", "Playable - full original rules", true, 70},
 	{"ADDAMS.DAT", "AddamsFamily", "The Addams Family", "Bally 1992", "Playable - the machine's own program", true, 80},
+	{"TWILIGHT.DAT", "TwilightZone", "Twilight Zone", "Bally 1993", "Playable - the machine's own program", true, 90},
 	{"PINBALL.DAT", "SpaceCadetWindows", "3D Pinball Space Cadet", "Windows XP Pinball", "Playable - full original rules", false, 45},
 };
 
@@ -715,7 +716,10 @@ static int ImportGameFiles(const fs::path& dropDir, const fs::path& tablesDir, s
 		auto target = tablesDir / (known ? known->Folder : stem);
 		auto targetDat = target / dat.filename();
 		// made by the converters in vpx/: a newer conversion has the same size, and its sounds replace the old ones
-		bool converted = datName == "NEWYORK.DAT" || datName == "ADDAMS.DAT";
+		auto wiring = FindFileCI(dat.parent_path(), stem + ".WIR"); // a table run by its machine's ROM (romtable.cpp)
+		bool converted = datName == "NEWYORK.DAT" || datName == "ADDAMS.DAT" || !wiring.empty();
+		if (!wiring.empty() && fs::exists(targetDat, ec))
+			fs::copy_file(wiring, target / wiring.filename(), fs::copy_options::overwrite_existing, ec);
 		{
 			// The table's own program (DRAGON.EXE next to DRAGON.DAT ...): the engine reads the table's texts and,
 			// for recovered rules, its rule data from it. Also added to tables imported before this was copied.
@@ -738,7 +742,8 @@ static int ImportGameFiles(const fs::path& dropDir, const fs::path& tablesDir, s
 				         (converted ? fs::copy_options::overwrite_existing : fs::copy_options::skip_existing), ec);
 			else if (sibling.is_regular_file(ec) && name == Upper(stem) + ".BMP")
 				CopyIcon(sibling.path(), target / "icon.bmp");
-			else if (sibling.is_regular_file(ec) && datName == "ADDAMS.DAT" && sibling.path().extension() == ".rom")
+			else if (sibling.is_regular_file(ec) && (datName == "ADDAMS.DAT" || !wiring.empty()) &&
+				(Upper(sibling.path().extension().string()) == ".ROM" || sibling.path().filename() == wiring.filename()))
 				fs::copy_file(sibling.path(), target / sibling.path().filename(), fs::copy_options::overwrite_existing, ec);
 			else if (sibling.is_regular_file(ec) && name == Upper(stem) + ".EXE")
 				fs::copy_file(sibling.path(), target / sibling.path().filename(), fs::copy_options::skip_existing, ec);
