@@ -578,6 +578,8 @@ static SDL_Texture* TableArt()
 	return ArtTexture;
 }
 
+static SDL_Texture* MakeTarget(SDL_Texture*& tex, int& curW, int& curH, int w, int h);
+
 static void DrawBackdrop(SDL_Texture* table)
 {
 	int outW, outH;
@@ -617,9 +619,36 @@ static void DrawBackdrop(SDL_Texture* table)
 	SDL_SetRenderDrawColor(winmain::Renderer, 0, 0, 0, 255);
 	SDL_RenderClear(winmain::Renderer);
 	SDL_SetTextureScaleMode(table, SDL_ScaleModeLinear);
-	SDL_RenderCopy(winmain::Renderer, table, nullptr, nullptr);
+	int w, h;
+	SDL_QueryTexture(table, nullptr, nullptr, &w, &h);
+	static SDL_Texture* steps[3]{};
+	static int stepW[3]{}, stepH[3]{};
+	if (pb::VpxTable && MakeTarget(steps[0], stepW[0], stepH[0], 256, 512) && MakeTarget(steps[1], stepW[1], stepH[1], 64, 128) &&
+		MakeTarget(steps[2], stepW[2], stepH[2], 16, 32))
+	{
+		// A converted table stands in a lot of black: the playfield's colours alone, over the whole window. In steps, for one
+		// large step looks at a few dots only and flickers
+		SDL_Rect field{w * 15 / 100, h * 6 / 100, w * 32 / 100, h * 82 / 100};
+		auto from = table;
+		auto part = &field;
+		for (auto step : steps)
+		{
+			SDL_SetRenderTarget(winmain::Renderer, step);
+			SDL_RenderClear(winmain::Renderer);
+			SDL_RenderCopy(winmain::Renderer, from, part, nullptr);
+			from = step;
+			part = nullptr;
+		}
+		SDL_SetRenderTarget(winmain::Renderer, AmbientTexture);
+		SDL_RenderCopy(winmain::Renderer, from, nullptr, nullptr);
+		SDL_SetTextureColorMod(AmbientTexture, 125, 125, 138);
+	}
+	else
+	{
+		SDL_RenderCopy(winmain::Renderer, table, nullptr, nullptr);
+		SDL_SetTextureColorMod(AmbientTexture, 70, 70, 80);
+	}
 	SDL_SetRenderTarget(winmain::Renderer, previous);
-	SDL_SetTextureColorMod(AmbientTexture, 70, 70, 80);
 	SDL_RenderCopy(winmain::Renderer, AmbientTexture, nullptr, nullptr);
 }
 
@@ -893,7 +922,7 @@ static SDL_Texture* MakeOverlay(Uint32 (*pixel)(float x, float y))
 
 static SDL_Texture* VignetteTexture = nullptr;
 
-static void DrawVignette(const SDL_Rect& dst)
+static void DrawVignette(const SDL_Rect& dst, bool window = false)
 {
 	if (!options::Options.Vignette)
 		return;
@@ -910,7 +939,7 @@ static void DrawVignette(const SDL_Rect& dst)
 	{
 		// A converted table's picture holds the backglass right of the table: darken the table's edges only
 		auto area = dst;
-		if (pb::VpxTable)
+		if (pb::VpxTable && !window)
 			area.w = dst.w * 897 / 1440;
 		SDL_RenderCopy(winmain::Renderer, VignetteTexture, nullptr, &area);
 	}
@@ -1159,24 +1188,55 @@ static void DrawLightPools(const SDL_Rect& dst)
 
 // Options > Graphics > Backdrop > Transparent table background: pixels of the table picture that nothing was drawn
 // on (still at the empty depth and black) become see-through, so the backdrop shows there. Black that belongs to
-// the art (outlines, shadows) has a depth and stays solid.
+// the art (outlines, shadows) has a depth and stays solid. What is black is asked of the table's own picture (screen), not of
+// the one to show: the 1995 look strews faint dots over the black.
 static std::vector<ColorRgba> SeeThroughFrame;
 
 static const ColorRgba* MakeSeeThrough(gdrv_bitmap8* screen, const ColorRgba* frame, int frameStride)
 {
 	auto z = render::ZScreen();
 	int w = screen->Width, h = screen->Height;
+	// a converted table's picture is drawn smoothly, next to black is black; and its empty depth is one below (depth16 in
+	// vpx/builder.py)
+	int black = pb::VpxTable ? 3 : 0, nothing = pb::VpxTable ? 0xFFFE : 0xFFFF;
 	SeeThroughFrame.resize(static_cast<size_t>(w) * h);
 	for (int y = 0; y < h; y++)
 	{
 		auto src = frame + static_cast<size_t>(y) * frameStride;
+		auto own = screen->BmpBufPtr1 + static_cast<size_t>(y) * screen->Stride;
 		auto depth = z && y < z->Height ? z->ZPtr1 + static_cast<size_t>(y) * z->Stride : nullptr;
 		auto dst = &SeeThroughFrame[static_cast<size_t>(y) * w];
-		for (int x = 0; x < w; x++)
+		auto empty = [&](int x)
 		{
-			auto color = src[x].Color;
-			bool empty = (color & 0x00FFFFFFu) == 0 && (!depth || x >= z->Width || depth[x] == 0xFFFF);
-			dst[x].Color = empty ? 0u : color | 0xFF000000u;
+			auto& c = own[x];
+			return c.GetRed() <= black && c.GetGreen() <= black && c.GetBlue() <= black &&
+				(!depth || x >= z->Width || depth[x] >= nothing);
+		};
+		if (!pb::VpxTable)
+		{
+			for (int x = 0; x < w; x++)
+				dst[x].Color = empty(x) ? 0u : src[x].Color | 0xFF000000u;
+			continue;
+		}
+		// Only what is around the table and around the panel, not the panel's black boxes nor a gap inside the cabinet:
+		// in from both sides until something is there, and down from the top
+		for (int x = 0; x < w; x++)
+			dst[x].Color = src[x].Color | 0xFF000000u;
+		int split = 897 * w / 1440; // RIGHT in vpx/convert.py: the panel begins
+		for (int part = 0; part < 2; part++)
+		{
+			int from = part ? split : 0, to = part ? w : split;
+			int left = from, right = to - 1;
+			for (; left < to && empty(left); left++)
+				dst[left].Color = 0;
+			for (; right > left && empty(right); right--)
+				dst[right].Color = 0;
+			if (y == 0)
+				continue;
+			auto above = dst - w;
+			for (int x = left; x < right; x++)
+				if (!above[x].Color && empty(x))
+					dst[x].Color = 0;
 		}
 	}
 	return SeeThroughFrame.data();
@@ -1306,6 +1366,15 @@ void render::PresentVScreen()
 	tableTexture = PutDisplayOnTop(tableTexture, vscreen->Width * artScale, vscreen->Height * artScale, place);
 	SDL_SetTextureBlendMode(tableTexture, seeThrough ? SDL_BLENDMODE_BLEND : SDL_BLENDMODE_NONE);
 	DrawBackdrop(tableTexture);
+	// Where a converted table's surroundings are see-through, darker edges are the window's, behind the table: on the table's
+	// own rectangle they would show where that ends
+	bool darkBehind = seeThrough && pb::VpxTable && options::Options.Backdrop.V != 0;
+	if (darkBehind)
+	{
+		SDL_Rect window{};
+		SDL_GetRendererOutputSize(winmain::Renderer, &window.w, &window.h);
+		DrawVignette(window, true);
+	}
 
 	if (offset_x == 0 && offset_y == 0)
 	{
@@ -1380,7 +1449,8 @@ void render::PresentVScreen()
 	DrawLightPools(SDL_Rect{DestinationRect.x + static_cast<int>(place.X * DestinationRect.w),
 	                        DestinationRect.y + static_cast<int>(place.Y * DestinationRect.h),
 	                        static_cast<int>(DestinationRect.w * place.Scale), static_cast<int>(DestinationRect.h * place.Scale)});
-	DrawVignette(DestinationRect);
+	if (!darkBehind)
+		DrawVignette(DestinationRect);
 	DrawScanlines(vscreen->Height);
 	side_panel::Draw();
 	side_panel::DrawOverlay();

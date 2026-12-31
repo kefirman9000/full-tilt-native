@@ -6,6 +6,11 @@
 
 **Game data is not included.** Copy your original game folders into `Put game files here` and start `FullTiltPinball.exe`: tables are found and sorted automatically.
 
+**New in 0.19.2: the background shows through around converted tables**
+- Options > Graphics > Backdrop > Transparent table background did nothing on converted tables: they stood in a black box, and with
+  the 1995 look the black had faint dots. Now the backdrop fills the whole window. The option is switched on once by this update.
+- Behind these tables the ambient glow takes its colours from the playfield.
+
 **New in 0.19.1: fifteen balls**
 - Options > Ball, for every table: steel, softer and satin steel, two like Full Tilt's, gold, copper, eight ball, moon, lava, disco
   ball, crystal, beach ball, plasma and an eyeball. The standard ball of converted tables is polished steel with a dark upper

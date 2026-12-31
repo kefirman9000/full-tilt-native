@@ -176,7 +176,7 @@ optionsStruct options::Options
 	{"Dot Matrix Above Table", false},
 	{"Controller Rumble", true},
 	{"Practice Mode", false},
-	{"Transparent Table Background", false},
+	{"Transparent Table Background", true},
 };
 
 void options::InitPrimary()
@@ -205,7 +205,12 @@ void options::InitPrimary()
 	if (settingsVersion < 2)
 	{
 		Options.SidePanel = true;
-		set_int("Settings Version", 2);
+	}
+	// The see-through background, 0.19.2: before, it did nothing on converted tables
+	if (settingsVersion < 3)
+	{
+		Options.TransparentTable = true;
+		set_int("Settings Version", 3);
 	}
 	PostProcessOptions();
 }
