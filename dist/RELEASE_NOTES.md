@@ -12,6 +12,8 @@
 - "Read from a folder..." uses the tables and ROM sets in a folder of yours where they are. Nothing in it is copied or changed.
 - When a new version of Full Tilt converts a table better, it is made again by itself. New York, The Addams Family, Twilight Zone,
   The Simpsons Pinball Party and Godzilla need their original .vpx (and ROM set) here once for that.
+- New: Cue Ball Wizard (Gottlieb, 1992), run by the machine's own program. No sound yet. It needs your own .vpx and ROM set
+  (`cueball.zip`).
 - Any other .vpx can be converted too; it plays with simple rules until its own rules or its machine are supported.
 - The converter (about 30 MB) is fetched once, when the first table is added. Your tables and ROM sets are never sent anywhere.
 

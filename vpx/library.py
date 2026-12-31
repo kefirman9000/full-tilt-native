@@ -198,8 +198,8 @@ class Library:
                 self.known['taken'][mark] = stamp(path)
 
     def look(self):
-        """what the files are: self.tables [(path, info)], self.roms {file: (where, member)}, self.glasses, self.sets"""
-        self.tables, self.roms, self.glasses, self.sets, self.others = [], {}, [], {}, []
+        """what the files are: self.tables [(path, info)], self.sets {zip: {file: member}}, self.loose {file: path}, self.glasses"""
+        self.tables, self.loose, self.glasses, self.sets, self.others = [], {}, [], {}, []
         fresh, zips = {}, {}
         wanted = {n.lower() for r in RECIPES for n in roms_of(r)}
         paths = list(self.files(self.home))
@@ -247,16 +247,28 @@ class Library:
                     # from a folder with every ROM set there is, only what a table here can use
                     members = {'stamp': mark, 'names': names if ours else [n for n in names if os.path.basename(n).lower() in wanted]}
                 zips[path], members = members, members['names']
-                self.sets[path] = {os.path.basename(m).lower() for m in members}
-                for m in members:
-                    self.roms.setdefault(os.path.basename(m).lower(), (path, m))
+                self.sets[path] = {os.path.basename(m).lower(): m for m in members}
             elif low.endswith('.vpt'):
                 self.others.append((name, 'An old Visual Pinball 9 table. Only .vpx tables can be converted.'))
             elif low.endswith(('.7z', '.rar')):
                 self.others.append((name, 'Unpack it first, then drop in what was inside.'))
             else:
-                self.roms.setdefault(os.path.basename(low), (path, None))
+                self.loose.setdefault(os.path.basename(low), path)
         self.known['files'], self.known['zips'] = fresh, zips
+
+    def find_roms(self, recipe):
+        """{file: (where, member)} of a recipe's ROM files, first from the set with the right name"""
+        sets = sorted(self.sets, key=lambda p: not re.match(re.escape(recipe['rom']) + r'(\W|$)', os.path.basename(p), re.I))
+        if recipe.get('common'):
+            sets = [p for p in sets if re.match(re.escape(recipe['rom']) + r'(\W|$)', os.path.basename(p), re.I)]
+        found = {}
+        for name in roms_of(recipe):
+            where = next((p for p in sets if name.lower() in self.sets[p]), None)
+            if where:
+                found[name] = (where, self.sets[where][name.lower()])
+            elif name.lower() in self.loose and not recipe.get('common'):
+                found[name] = (self.loose[name.lower()], None)
+        return found
 
     def installed(self, name):
         for folder in [os.path.join(self.ready, name)] + [os.path.join(self.base, 'tables', f) for f in self.table_folders]:
@@ -317,7 +329,8 @@ class Library:
             if path in used or not path.startswith(self.home + os.sep):
                 continue
             name = os.path.relpath(path, self.home)
-            fits = [r for r in RECIPES if any(n.lower() in inside for n in roms_of(r))]
+            fits = [r for r in RECIPES if any(n.lower() in inside for n in roms_of(r)) and
+                    (not r.get('common') or os.path.basename(path).lower().startswith(r['rom']))]
             if fits and all(r['id'] not in by_id for r in fits):
                 self.others.append((name, 'ROM set for %s. Now drop in the table (.vpx).' % fits[0]['title']))
             elif any(row.get('rom', '').lower() == os.path.basename(path).lower() for row in self.rows):
@@ -342,7 +355,8 @@ class Library:
             inputs.append(stamp(glass))
         if recipe and roms_of(recipe):
             needed = roms_of(recipe)
-            missing = [n for n in needed if n.lower() not in self.roms]
+            roms = row['roms'] = self.find_roms(recipe)
+            missing = [n for n in needed if n not in roms]
             row['rom'] = recipe['rom'] + '.zip'
             named = next((p for p in self.sets if os.path.basename(p).lower() == row['rom'].lower()), None)
             if missing:
@@ -355,8 +369,8 @@ class Library:
                 row.update(state='missing', message=message)
                 return
             for n in needed:
-                used.add(self.roms[n.lower()][0])
-            inputs += sorted({stamp(self.roms[n.lower()][0]) for n in needed})
+                used.add(roms[n][0])
+            inputs += sorted({stamp(roms[n][0]) for n in needed})
         elif not recipe and row['info']['machine']:
             row['simple'] = 'Plays with simple rules: Full Tilt can not run this machine\'s own program%s yet.' % (
                 ' (%s)' % row['info']['games'][0] if row['info']['games'] else '')
@@ -427,7 +441,7 @@ class Library:
                 rom = os.path.join(temp, 'roms.zip')  # just the files needed, wherever they were
                 with zipfile.ZipFile(rom, 'w') as z:
                     for name in roms_of(recipe):
-                        where, member = self.roms[name.lower()]
+                        where, member = row['roms'][name]
                         if member is None:
                             z.write(where, name)
                         else:

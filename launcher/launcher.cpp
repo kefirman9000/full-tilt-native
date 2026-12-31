@@ -127,6 +127,7 @@ static const KnownTable KnownTables[] =
 	{"ADDAMS.DAT", "AddamsFamily", "The Addams Family", "Bally 1992", "Playable - the machine's own program", true, 80},
 	{"TWILIGHT.DAT", "TwilightZone", "Twilight Zone", "Bally 1993", "Playable - the machine's own program", true, 90},
 	{"GODZILLA.DAT", "Godzilla", "Godzilla", "Sega 1998", "Playable - the machine's own program", true, 97},
+	{"CUEBALL.DAT", "CueBallWizard", "Cue Ball Wizard", "Gottlieb 1992", "Playable - the machine's own program, no sound yet", true, 98},
 	{"SIMPSONS.DAT", "SimpsonsPinballParty", "The Simpsons Pinball Party", "Stern 2003", "Playable - the machine's own program", true, 95},
 	{"PINBALL.DAT", "SpaceCadetWindows", "3D Pinball Space Cadet", "Windows XP Pinball", "Playable - full original rules", false, 45},
 };

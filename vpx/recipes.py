@@ -5,6 +5,7 @@ script    pattern of the script's cGameName, which tells the table
 build     ('convert', 'NAME.txt') for convert.py with wiring/NAME.txt, or the module with a Builder(vpx, second file, out)
 second    what that Builder's second file is: 'b2s' (backglass) or 'rom'
 rom       the ROM set as the user knows it; roms: the files needed (default: those of the wiring file)
+common    the ROM files have names that other machines use as well (gprom.bin): only the .zip with the set's name counts
 made_for  the version of the table the converter was made with: said when another one fails
 """
 
@@ -19,4 +20,6 @@ RECIPES = [
          build=('convert', 'simpsons.txt'), rom='simpprty', made_for='The Simpsons Pinball Party 4.0'),
     dict(id='GODZILLA', title='Godzilla', maker='Sega 1998', script=r'godzilla\w*', build=('convert', 'godzilla.txt'),
          rom='godzilla', made_for='Godzilla limited edition 2.6'),
+    dict(id='CUEBALL', title='Cue Ball Wizard', maker='Gottlieb 1992', script=r'cueball\w*', build=('convert', 'cueball.txt'),
+         rom='cueball', common=True, made_for='Cue Ball Wizard 5.0'),
 ]
