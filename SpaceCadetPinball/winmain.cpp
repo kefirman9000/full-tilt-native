@@ -792,7 +792,18 @@ void winmain::RenderUi()
 					                       "In the side panel and over every table"};
 					for (int i = 0; i < 3; i++)
 						if (ImGui::MenuItem(names[i], nullptr, Options.DotMatrix.V == i))
+						{
 							Options.DotMatrix.V = i;
+							fullscrn::window_size_changed();
+						}
+					ImGui::Separator();
+					if (ImGui::MenuItem("Above the table", nullptr, Options.DisplayOnTop))
+					{
+						Options.DisplayOnTop ^= true;
+						if (Options.DisplayOnTop && !Options.DotMatrix.V)
+							Options.DotMatrix.V = 1;
+						fullscrn::window_size_changed();
+					}
 					ImGui::TextDisabled("\"Over every table\": Full Tilt 1 and Space Cadet show it in");
 					ImGui::TextDisabled("their message box; Full Tilt 2 without the side panel");
 					ImGui::TextDisabled("beside or above the table.");

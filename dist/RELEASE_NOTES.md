@@ -6,12 +6,14 @@
 
 **Game data is not included.** Copy your original game folders into `Put game files here` and start `FullTiltPinball.exe`: tables are found and sorted automatically.
 
-**New in 0.18.1: tables no longer appear twice**
+**New in 0.18.1: a classic side panel, the display above the table, no more double tables**
 - A table added by a version of the app that did not know it yet stood in the library a second time after an update, without its
   machine's ROM: no lights, no rules, ramps that did nothing. The launcher now moves it to its proper place, with its scores and
   music, and adds the missing ROM files. If both copies are there, only the working one shows; nothing is deleted.
-- The Simpsons Pinball Party and Twilight Zone: the side panel shows the backglass, or the title picture and the cabinet, instead of
-  the playfield's middle. This needs a new conversion of the table (`vpx/convert.py`).
+- The Addams Family, Twilight Zone and The Simpsons Pinball Party have a side panel like Space Cadet's: a grey frame with the
+  art on top (for The Simpsons the machine's backglass, in its true proportions), under it the machine's display, the message box
+  and a mission box with the scores. This needs a new conversion of the table.
+- New option for every table: the dot matrix display above the table (Options > Graphics > Dot Matrix Display > Above the table).
 
 **Also in 0.18.1: New York's newer table files**
 - The table's picture (the steel bar at the front, the side rails) and its sounds are in the table's own files, not in the program:

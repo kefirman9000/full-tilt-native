@@ -422,10 +422,13 @@ namespace
 void side_panel::DrawOverlay()
 {
 	auto table = pb::MainTable;
-	if (!table || options::Options.DotMatrix.V != 2 || render::SidePanelRect.w > 0)
+	auto& strip = render::DisplayStripRect;
+	if (!table || (strip.h <= 0 && (options::Options.DotMatrix.V != 2 || render::SidePanelRect.w > 0)))
 		return; // only when asked for, and the side panel shows it already
 	SDL_Rect area{};
-	if (!pb::FT2FullScreen)
+	if (strip.h > 0)
+		area = strip;
+	else if (!pb::FT2FullScreen)
 	{
 		// Full Tilt 1 and Space Cadet: over the table's own message box in its panel
 		auto box = pb::InfoTextBox;
@@ -529,7 +532,9 @@ void side_panel::Draw()
 	};
 
 	// Score box: the dot-matrix display, or the score in plain text
-	if (options::Options.DotMatrix)
+	if (render::DisplayStripRect.h > 0)
+		y += small * 0.6f; // it is above the table
+	else if (options::Options.DotMatrix)
 	{
 		Dmd dmd;
 		compose(dmd, table, message, ballNumber);

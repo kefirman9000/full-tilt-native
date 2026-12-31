@@ -22,6 +22,8 @@ rectangle_type render::vscreen_rect;
 gdrv_bitmap8 *render::vscreen, *render::background_bitmap, *render::ball_bitmap[64];
 zmap_header_type* render::zscreen;
 SDL_Rect render::DestinationRect{};
+SDL_Rect render::DisplayStripRect{};
+SDL_Rect render::DisplayPlace{};
 SDL_Rect render::SidePanelRect{};
 
 render_sprite::render_sprite(VisualTypes visualType, gdrv_bitmap8* bmp, zmap_header_type* zMap,
@@ -1163,6 +1165,107 @@ static const ColorRgba* MakeSeeThrough(gdrv_bitmap8* screen, const ColorRgba* fr
 	return SeeThroughFrame.data();
 }
 
+// Converted tables have the machine's display in their picture, right of the table. Wanted above the table, the picture is
+// put together anew: the table a little smaller, the display over it, and the panel closed up where the display was.
+static SDL_Texture* OnTopTexture = nullptr;
+static int OnTopW = 0, OnTopH = 0;
+
+struct TablePlace
+{
+	float X = 0, Y = 0, Scale = 1; // the table's place in the picture, in parts of its width and height
+};
+
+static bool DisplayIsOnTop()
+{
+	return options::Options.DisplayOnTop && pb::VpxTable && render::DisplayPlace.w > 0 && SDL_RenderTargetSupported(winmain::Renderer);
+}
+
+// Tables converted before 0.18.1 have the display at the panel's top and the art under it
+static bool PanelIsOld()
+{
+	return render::DisplayPlace.y < render::vscreen->Height / 10;
+}
+
+// What the panel loses when the display leaves it, at 1440 x 1080: the display, its black edge and the bar under it
+static int PanelGap()
+{
+	return PanelIsOld() ? 152 : 142;
+}
+
+SDL_Rect render::PanelBox(SDL_Rect box)
+{
+	if (!DisplayIsOnTop() || box.y < DisplayPlace.y || box.x < DisplayPlace.x - DisplayPlace.w / 4)
+		return box;
+	int gap = PanelGap() * vscreen->Width / 1440;
+	box.y -= gap;
+	if (!PanelIsOld() && box.y + gap + box.h > vscreen->Height * 9 / 10)
+		box.h += gap;
+	return box;
+}
+
+static SDL_Texture* PutDisplayOnTop(SDL_Texture* picture, int w, int h, TablePlace& place)
+{
+	auto& at = render::DisplayPlace;
+	if (!DisplayIsOnTop() || !MakeTarget(OnTopTexture, OnTopW, OnTopH, w, h))
+		return picture;
+	auto renderer = winmain::Renderer;
+	float unit = w / 1440.0f, k = static_cast<float>(w) / render::vscreen->Width; // vpx/builder.py draws at 1440 x 1080
+	int split = static_cast<int>(std::round(897 * unit)); // RIGHT in vpx/convert.py: the panel begins
+	auto old = PanelIsOld();
+	int edge = static_cast<int>(std::round((old ? 6 : 2) * unit)); // the black around the display
+	int metal = static_cast<int>(std::round(10 * unit));
+	SDL_Rect dots{static_cast<int>(at.x * k), static_cast<int>(at.y * k), static_cast<int>(at.w * k), static_cast<int>(at.h * k)};
+	SDL_Rect box{dots.x - edge, dots.y - edge, dots.w + 2 * edge, dots.h + 2 * edge};
+	int strip = box.h + 2 * metal + metal / 2;
+	place.Scale = static_cast<float>(h - strip) / h;
+	place.X = split * (1 - place.Scale) / 2 / w;
+	place.Y = static_cast<float>(strip) / h;
+
+	SDL_BlendMode mode;
+	SDL_GetTextureBlendMode(picture, &mode);
+	SDL_SetTextureBlendMode(picture, SDL_BLENDMODE_NONE);
+	SDL_SetTextureScaleMode(picture, SDL_ScaleModeLinear);
+	auto previous = SDL_GetRenderTarget(renderer);
+	SDL_SetRenderTarget(renderer, OnTopTexture);
+	SDL_SetRenderDrawColor(renderer, 0, 0, 0, options::Options.TransparentTable ? 0 : 255);
+	SDL_RenderClear(renderer);
+	SDL_Rect table{0, 0, split, h};
+	SDL_Rect smaller{static_cast<int>(std::round(place.X * w)), strip, static_cast<int>(std::round(split * place.Scale)), h - strip};
+	SDL_RenderCopy(renderer, picture, &table, &smaller);
+	// the display in the panel's grey frame
+	SDL_Rect above{(split - box.w) / 2, metal, box.w, box.h};
+	SDL_Rect frame{above.x - metal, 0, above.w + 2 * metal, above.h + 2 * metal};
+	auto fill = [renderer](SDL_Rect r, int grow, Uint8 tone)
+	{
+		r = SDL_Rect{r.x - grow, r.y - grow, r.w + 2 * grow, r.h + 2 * grow};
+		SDL_SetRenderDrawColor(renderer, tone, tone, tone, 255);
+		SDL_RenderFillRect(renderer, &r);
+	};
+	int thin = std::max(1, static_cast<int>(std::round(2 * unit)));
+	fill(frame, 0, 189);
+	fill(SDL_Rect{frame.x + thin, frame.y + thin, frame.w - thin, frame.h - thin}, 0, 61);
+	fill(frame, -thin, 128);
+	fill(above, thin, 189);
+	fill(SDL_Rect{above.x - thin, above.y - thin, above.w + thin, above.h + thin}, 0, 61);
+	SDL_RenderCopy(renderer, picture, &box, &above);
+
+	// The panel: what was under the display moves up, and the lowest box grows by as much
+	int gap = static_cast<int>(std::round(PanelGap() * unit)), under = box.y + gap;
+	int cut = old ? h - 1 : static_cast<int>(std::round(1030 * unit)); // inside the mission box, near its lower edge
+	SDL_Rect parts[][2] = {
+		{{split, 0, w - split, box.y}, {split, 0, w - split, box.y}},
+		{{split, under, w - split, cut - under}, {split, box.y, w - split, cut - under}},
+		{{split, cut, w - split, 1}, {split, cut - gap, w - split, gap}},
+		{{split, cut, w - split, h - cut}, {split, cut, w - split, h - cut}},
+	};
+	for (auto& part : parts)
+		if (part[0].h > 0 && part[1].h > 0)
+			SDL_RenderCopy(renderer, picture, &part[0], &part[1]);
+	SDL_SetRenderTarget(renderer, previous);
+	SDL_SetTextureBlendMode(picture, mode);
+	return OnTopTexture;
+}
+
 void render::PresentVScreen()
 {
 	auto frame = ApplyBallShadows(vscreen);
@@ -1182,6 +1285,8 @@ void render::PresentVScreen()
 	int artScale = 1;
 	auto artTexture = UpscaleArt(vscreen, frame, artScale);
 	auto tableTexture = ApplyTrails(artTexture, vscreen->Width * artScale, vscreen->Height * artScale);
+	TablePlace place;
+	tableTexture = PutDisplayOnTop(tableTexture, vscreen->Width * artScale, vscreen->Height * artScale, place);
 	SDL_SetTextureBlendMode(tableTexture, seeThrough ? SDL_BLENDMODE_BLEND : SDL_BLENDMODE_NONE);
 	DrawBackdrop(tableTexture);
 
@@ -1255,7 +1360,9 @@ void render::PresentVScreen()
 
 	DrawBrightness(tableTexture, DestinationRect);
 	DrawGlow(tableTexture, vscreen->Width, vscreen->Height, DestinationRect);
-	DrawLightPools(DestinationRect);
+	DrawLightPools(SDL_Rect{DestinationRect.x + static_cast<int>(place.X * DestinationRect.w),
+	                        DestinationRect.y + static_cast<int>(place.Y * DestinationRect.h),
+	                        static_cast<int>(DestinationRect.w * place.Scale), static_cast<int>(DestinationRect.h * place.Scale)});
 	DrawVignette(DestinationRect);
 	DrawScanlines(vscreen->Height);
 	side_panel::Draw();

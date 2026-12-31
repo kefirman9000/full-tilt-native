@@ -61,6 +61,42 @@ class TableBuilder:
         data = re.search(pattern, self.b2s, re.S).group(1).replace('&#xD;&#xA;', '')
         return np.asarray(Image.open(io.BytesIO(base64.b64decode(data))).convert('RGBA')).astype(np.float32) / 255
 
+    def classic_panel(self, canvas, art, shape):
+        """Right of the table, as on Space Cadet: a grey bevelled frame with the art (width / height: shape), the display in the
+        score's place, the message box and the mission box below each other"""
+        s, face, light, dark = SUPER, 0.50, 0.74, 0.24
+        x0, y0, x1, y1, edge = 900, 31, 1436, 1051, 10
+
+        def fill(left, top, right, bottom, tone):
+            canvas[int(top * s):int(bottom * s), int(left * s):int(right * s)] = np.array([1, 1, 1.02]) * tone
+
+        def bevel(left, top, right, bottom, upper, lower):
+            for k in range(2 * s):  # two units wide, mitred at the corners
+                k /= s
+                fill(left + k, top + k, right - k, top + k + 1 / s, upper)
+                fill(left + k, top + k, left + k + 1 / s, bottom - k, upper)
+                fill(left + k, bottom - k - 1 / s, right - k, bottom - k, lower)
+                fill(right - k - 1 / s, top + k, right - k, bottom - k, lower)
+
+        canvas[:, 897 * s:] = 0
+        fill(x0, y0, x1, y1, face)
+        bevel(x0, y0, x1, y1, light, dark)
+        x, wide = x0 + edge, x1 - x0 - 2 * edge
+        high = min(int(round(wide / shape)), 520)
+        fields, y = [], y0 + edge
+        for tall in (high, 132, 150, None):
+            tall = tall or y1 - edge - y
+            fields.append((x, y, wide, tall))
+            bevel(x - 2, y - 2, x + wide + 2, y + tall + 2, dark, light)
+            fill(x, y, x + wide, y + tall, 0)
+            y += tall + edge
+        if art is not None:
+            art = art[:, :, :3] * art[:, :, 3:] if art.shape[2] > 3 else art
+            broad = min(wide, int(round(high * shape)))
+            self.paste(canvas, np.dstack([art, np.ones(art.shape[:2], np.float32)]), x + (wide - broad) // 2, y0 + edge, broad, high)
+        self.display = (x + 2, fields[1][1] + 2, 512, 128)  # four pixels a dot at the largest size
+        self.boxes = [(bx + 6, by + 4, w - 12, h - 8) for bx, by, w, h in fields[2:]]
+
     @staticmethod
     def paste(color, image, x, y, w, h):
         """image over the picture; the place in 1440 x 1080 units"""

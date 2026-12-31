@@ -1,6 +1,8 @@
 #pragma once
 #include "gdrv.h"
 
+#include <string>
+
 struct scoreStruct
 {
 	int Score;
@@ -38,4 +40,6 @@ public:
 	static void set(scoreStruct* score, int value);
 	static void update(scoreStruct* score);
 	static void string_format(int score, char* str);
+	// Converted tables with a machine's display: the scores in the mission box
+	static void show_board(int player, bool playing);
 };

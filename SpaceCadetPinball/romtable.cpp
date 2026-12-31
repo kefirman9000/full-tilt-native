@@ -1229,6 +1229,8 @@ namespace
 		if (std::equal(dots, dots + 128 * 32, DotsShown))
 			return;
 		std::copy(dots, dots + 128 * 32, DotsShown);
+		auto& place = part->RenderSprite->BmpRect;
+		render::DisplayPlace = SDL_Rect{place.XPosition, place.YPosition, place.Width, place.Height};
 		auto bmp = part->ListBitmap->at(0).Bmp;
 		// orange plasma, as on the machine
 		static const ColorRgba tints[] = {ColorRgba(26, 10, 4, 255), ColorRgba(110, 44, 8, 255), ColorRgba(190, 82, 14, 255),
@@ -1303,6 +1305,7 @@ namespace
 			pb::chk_highscore();
 		}
 		WasPlaying = Playing;
+		score::show_board(player, Playing);
 	}
 
 	void RunBoard(float seconds)

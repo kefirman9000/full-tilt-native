@@ -173,6 +173,7 @@ optionsStruct options::Options
 	{"Light Pools", 1},
 	{"Upscale Art", 0},
 	{"Dot Matrix Display", 1},
+	{"Dot Matrix Above Table", false},
 	{"Controller Rumble", true},
 	{"Practice Mode", false},
 	{"Transparent Table Background", false},
