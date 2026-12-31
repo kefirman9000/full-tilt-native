@@ -109,6 +109,7 @@ namespace
 		std::map<int, std::string> CoilSounds;
 		int Balls = 3, Outhole = 0, OutholeCoil = 0, ServeCoil = 0, Lane = 0, MetalBall = 0;
 		int ServeSwitch = 0;        // closes for a moment while a ball is served
+		float Volume = 1;           // of the sound board
 		int LaunchButton = 0;       // the switch of a button in the plunger's place
 		int LaunchCoil = 0;         // shoots the ball out of the plunger lane
 		float LaunchSpeed = 0;
@@ -299,6 +300,8 @@ namespace
 			W.Captives.push_back(c);
 			return good;
 		}
+		if (key == "volume")
+			return static_cast<bool>(in >> W.Volume);
 		if (key == "launchbutton")
 			return static_cast<bool>(in >> W.LaunchButton);
 		if (key == "servehold")
@@ -617,7 +620,7 @@ namespace
 			size_t room = static_cast<size_t>(MixRate * 0.12f); // never further behind than this
 			size_t skip = waiting + made.size() > room ? std::min(made.size(), waiting + made.size() - room) : 0;
 			for (size_t k = skip; k < made.size(); k++)
-				Ring[in++ % RingSize] = made[k];
+				Ring[in++ % RingSize] = made[k] * W.Volume;
 			RingIn = in;
 		}
 		made.clear();
@@ -1342,24 +1345,7 @@ namespace
 		std::copy(dots, dots + 128 * 32, DotsShown);
 		auto& place = part->RenderSprite->BmpRect;
 		render::DisplayPlace = SDL_Rect{place.XPosition, place.YPosition, place.Width, place.Height};
-		auto bmp = part->ListBitmap->at(0).Bmp;
-		// orange plasma, as on the machine
-		static const ColorRgba tints[] = {ColorRgba(26, 10, 4, 255), ColorRgba(110, 44, 8, 255), ColorRgba(190, 82, 14, 255),
-		                                  ColorRgba(255, 128, 28, 255)};
-		static const ColorRgba gap{8, 3, 2, 255};
-		float wide = bmp->Width / 128.0f, high = bmp->Height / 32.0f;
-		bool round = wide >= 2.5f; // with dark lines between the dots, where there are pixels for them
-		for (int y = 0; y < bmp->Height; y++)
-		{
-			int row = std::min(static_cast<int>(y / high), 31);
-			bool edgeY = round && static_cast<int>((y + 1) / high) != row;
-			for (int x = 0; x < bmp->Width; x++)
-			{
-				int column = std::min(static_cast<int>(x / wide), 127);
-				bool edge = edgeY || (round && static_cast<int>((x + 1) / wide) != column);
-				bmp->BmpBufPtr1[y * bmp->Stride + x] = edge ? gap : tints[dots[row * 128 + column]];
-			}
-		}
+		vpx_rules::PaintDots(part->ListBitmap->at(0).Bmp, dots);
 		part->RenderSprite->DirtyFlag = true;
 	}
 

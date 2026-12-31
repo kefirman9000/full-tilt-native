@@ -841,24 +841,7 @@ namespace
 		std::copy(dots, dots + 128 * 32, DotsShown);
 		auto& place = part->RenderSprite->BmpRect;
 		render::DisplayPlace = SDL_Rect{place.XPosition, place.YPosition, place.Width, place.Height};
-		auto bmp = part->ListBitmap->at(0).Bmp;
-		// orange plasma, as on the machine
-		static const ColorRgba tints[] = {ColorRgba(26, 10, 4, 255), ColorRgba(110, 44, 8, 255), ColorRgba(190, 82, 14, 255),
-		                                  ColorRgba(255, 128, 28, 255)};
-		static const ColorRgba gap{8, 3, 2, 255};
-		float wide = bmp->Width / 128.0f, high = bmp->Height / 32.0f;
-		bool round = wide >= 2.5f; // with dark lines between the dots, where there are pixels for them
-		for (int y = 0; y < bmp->Height; y++)
-		{
-			int row = std::min(static_cast<int>(y / high), 31);
-			bool edgeY = round && static_cast<int>((y + 1) / high) != row;
-			for (int x = 0; x < bmp->Width; x++)
-			{
-				int column = std::min(static_cast<int>(x / wide), 127);
-				bool edge = edgeY || (round && static_cast<int>((x + 1) / wide) != column);
-				bmp->BmpBufPtr1[y * bmp->Stride + x] = edge ? gap : tints[dots[row * 128 + column]];
-			}
-		}
+		vpx_rules::PaintDots(part->ListBitmap->at(0).Bmp, dots);
 		part->RenderSprite->DirtyFlag = true;
 	}
 

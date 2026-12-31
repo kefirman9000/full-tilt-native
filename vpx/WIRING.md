@@ -14,6 +14,7 @@ machine's numbers; coils of the extra driver board are 37 to 44 (VPinMAME's 51 t
 | `flipper lowerright PART` | also lowerleft, upperright, upperleft; `coil15` and so on where a coil drives it |
 | `balls N`, `trough S1 S2 ...`, `outhole SWITCH COIL`, `serve COIL`, `lane SWITCH` | the first trough switch is the ball served next |
 | `serve COIL [SWITCH]`, `launch COIL SPEED` | the switch the ball passes on its way to the lane; an automatic plunger |
+| `volume FACTOR` | how much louder the sound board is played (1 if missing) |
 | `launchbutton SWITCH` | a button in the plunger's place: the plunger key closes it too |
 | `loose x y` | a ball that lives in a closed off part of the playfield (captive balls that roll), one line each |
 | `pen x y x y ...` | the outline of that part: a loose ball that gets out of it is put back, one in play that gets in is let out |

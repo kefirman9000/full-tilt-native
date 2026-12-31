@@ -14,6 +14,7 @@ serve 1 15
 lane 16
 launch 2 5200
 launchbutton 53
+volume 4
 ram 01f1 01f1 01f2 154c 5
 
 # the three balls in the horseshoe round the tower: the ball in play knocks at its ends

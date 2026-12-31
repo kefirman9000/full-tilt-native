@@ -3,6 +3,7 @@
 
 #include "addams.h"
 #include "ft_log.h"
+#include "gdrv.h"
 #include "loader.h"
 #include "newyork.h"
 #include "pb.h"
@@ -192,4 +193,33 @@ void vpx_rules::FlipperHit(TBall* ball, float speed) // RandomSoundRubberFlipper
 	LastFlipperHit = pb::time_now;
 	FlipperHitLoudness = std::min(1.0f, speed / VpSpeed * 0.075f / 5); // RubberFlipperSoundFactor
 	loader::play_sound(FlipperHitSound, ball, "flipper");
+}
+
+void vpx_rules::PaintDots(gdrv_bitmap8* bmp, const uint8_t* dots)
+{
+	// orange plasma, as on the machines
+	static const ColorRgba tints[] = {ColorRgba(26, 10, 4, 255), ColorRgba(110, 44, 8, 255), ColorRgba(190, 82, 14, 255),
+	                                  ColorRgba(255, 128, 28, 255)};
+	static const ColorRgba gap{8, 3, 2, 255};
+	// The picture reaches a little over the panel's frame: a margin all round, or the outermost dots are cut. Whole pixels a
+	// dot where there is room for three or more
+	auto pitch = [](int size, int count)
+	{
+		float most = (size - 6) / static_cast<float>(count);
+		return most >= 3 ? std::floor(most) : most;
+	};
+	float wide = pitch(bmp->Width, 128), high = pitch(bmp->Height, 32);
+	int left = static_cast<int>((bmp->Width - wide * 128) / 2), top = static_cast<int>((bmp->Height - high * 32) / 2);
+	bool round = wide >= 2.5f; // with dark lines between the dots, where there are pixels for them
+	for (int y = 0; y < bmp->Height; y++)
+	{
+		int row = y < top ? -1 : static_cast<int>((y - top) / high);
+		bool edgeY = row < 0 || row > 31 || (round && static_cast<int>((y - top + 1) / high) != row);
+		for (int x = 0; x < bmp->Width; x++)
+		{
+			int column = x < left ? -1 : static_cast<int>((x - left) / wide);
+			bool edge = edgeY || column < 0 || column > 127 || (round && static_cast<int>((x - left + 1) / wide) != column);
+			bmp->BmpBufPtr1[y * bmp->Stride + x] = edge ? gap : tints[dots[row * 128 + column]];
+		}
+	}
 }

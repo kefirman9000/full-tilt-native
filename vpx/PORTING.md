@@ -62,7 +62,26 @@ Twilight Zone is the worked example: about 130 lines, no code of its own but for
 - **Low rails** (`Wall134`): the engine has one height; where the real ball is lifted over one, make it a short way.
 - **More than four flippers**: The Simpsons Pinball Party has five; the engine had room for four and the fifth stopped the ball.
 - **A plain wall says nothing.** One the script listens to gets a sensor (`touch`), which the converter now sees to.
+- **One wire of a wire ramp at the ball's height is a fence** (VP's ramp type 5): the converter makes it a wall. Godzilla's captive
+  balls live between two of them (`loose`, `pen`).
+- **A table without a plunger** has the trigger of its `cvpmImpulseP` in its place.
+- **Holes that destroy the ball and make it elsewhere** (`K2.destroyball: K3.createball`): a `way` from the one to the other; a timer
+  between them is `after`.
+- **Player, ball, score**: `ROM_SHOTS="3 mFILE; ..."` writes the machine's memory at each stage; draining balls meanwhile shows
+  which bytes count 1, 2, 3. A second player's start button may only be seen once the game runs.
 - **Models that are ramps** (`MetalRamp1`): leave out their walls (`skip`) and give the middle line.
+
+Tried without a ROM (2026-12-31): **Show Boat** (Gottlieb 1961, electro-mechanical: its rules are in the script, which
+the app cannot run yet) plays on the generic rules: four flippers, seven bumpers, rollovers, lanes. **Cue Ball Wizard**
+(Gottlieb 1992, ROM `cueball`: a Gottlieb System 3 board, not emulated) converts and looks right, but cannot be played: its
+shooter lane runs up a ramp (`Ramp389`, height 0 to 50) over two walls 50-55 high (`Wall17`, `Wall18`), and ramps are
+ways for the ball only with a wiring file and a ROM (`romtable`'s rails). In generic mode the launched ball climbs to the
+walls and falls back, every time. What they showed in the picture:
+- **Parts under the playfield.** VP hides them; drawn, Show Boat's `Blackout` (a black ramp the table's width, 24 units
+  down) covered the whole playfield. Ramps whose top is below 0 are left out now (`not drawn, under the playfield`).
+- **Pictures on ramps in wrap mode** (`ALGN` 1: decals, aprons, cards) run 1 at the ramp's start to 0 at its end, as VP's
+  ramp ratio (1 - length so far / whole length). Taken the other way, Cue Ball Wizard's apron and cards stood upside down
+  and hid the inserts above them. Every table converted before this had the same flip on such ramps.
 
 ## Numbers that carry over
 | What | Value |
