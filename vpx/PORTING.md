@@ -64,6 +64,18 @@ Twilight Zone is the worked example: about 130 lines, no code of its own but for
 - **A plain wall says nothing.** One the script listens to gets a sensor (`touch`), which the converter now sees to.
 - **Models that are ramps** (`MetalRamp1`): leave out their walls (`skip`) and give the middle line.
 
+Tried without a ROM (2026-12-31): **Show Boat** (Gottlieb 1961, electro-mechanical: its rules are in the script, which
+the app cannot run yet) plays on the generic rules: four flippers, seven bumpers, rollovers, lanes. **Cue Ball Wizard**
+(Gottlieb 1992, ROM `cueball`: a Gottlieb System 3 board, not emulated) converts and looks right, but cannot be played: its
+shooter lane runs up a ramp (`Ramp389`, height 0 to 50) over two walls 50-55 high (`Wall17`, `Wall18`), and ramps are
+ways for the ball only with a wiring file and a ROM (`romtable`'s rails). In generic mode the launched ball climbs to the
+walls and falls back, every time. What they showed in the picture:
+- **Parts under the playfield.** VP hides them; drawn, Show Boat's `Blackout` (a black ramp the table's width, 24 units
+  down) covered the whole playfield. Ramps whose top is below 0 are left out now (`not drawn, under the playfield`).
+- **Pictures on ramps in wrap mode** (`ALGN` 1: decals, aprons, cards) run 1 at the ramp's start to 0 at its end, as VP's
+  ramp ratio (1 - length so far / whole length). Taken the other way, Cue Ball Wizard's apron and cards stood upside down
+  and hid the inserts above them. Every table converted before this had the same flip on such ramps.
+
 ## Numbers that carry over
 | What | Value |
 |---|---|
