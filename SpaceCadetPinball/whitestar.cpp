@@ -235,7 +235,7 @@ void WhitestarSound::Run(int cycles)
 		{
 			OutIn += OutStep;
 			Smooth += (Level - Smooth) * 0.6f; // the board's filter takes off the chip's steps (APPROXIMATION)
-			Out.push_back(std::max(-1.0f, std::min(1.0f, Smooth)));
+			Out.push_back(std::tanh(Smooth * 3.2f)); // the amplifier: about as loud as the WPC boards here (APPROXIMATION)
 		}
 	}
 }

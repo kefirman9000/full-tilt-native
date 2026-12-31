@@ -122,6 +122,7 @@ static const KnownTable KnownTables[] =
 	{"NEWYORK.DAT", "NewYork", "New York", "Gottlieb 1976", "Playable - full original rules", true, 70},
 	{"ADDAMS.DAT", "AddamsFamily", "The Addams Family", "Bally 1992", "Playable - the machine's own program", true, 80},
 	{"TWILIGHT.DAT", "TwilightZone", "Twilight Zone", "Bally 1993", "Playable - the machine's own program", true, 90},
+	{"SIMPSONS.DAT", "SimpsonsPinballParty", "The Simpsons Pinball Party", "Stern 2003", "Playable - the machine's own program", true, 95},
 	{"PINBALL.DAT", "SpaceCadetWindows", "3D Pinball Space Cadet", "Windows XP Pinball", "Playable - full original rules", false, 45},
 };
 
@@ -731,6 +732,18 @@ static int ImportGameFiles(const fs::path& dropDir, const fs::path& tablesDir, s
 			(!converted || SameContents(dat, targetDat)))
 			continue; // already imported
 
+		std::string roms; // the machine's ROM files, by the names its wiring gives them
+		if (!wiring.empty())
+		{
+			std::ifstream lines(wiring);
+			for (std::string line; std::getline(lines, line);)
+				if (line.rfind("cpu ", 0) == 0 || line.rfind("display ", 0) == 0 || line.rfind("sound ", 0) == 0)
+				{
+					while (!line.empty() && std::isspace(static_cast<unsigned char>(line.back())))
+						line.pop_back();
+					roms += Upper(line) + " ";
+				}
+		}
 		fs::create_directories(target, ec);
 		fs::copy_file(dat, targetDat, fs::copy_options::overwrite_existing, ec);
 		for (auto& sibling : fs::directory_iterator(dat.parent_path(), ec))
@@ -743,7 +756,7 @@ static int ImportGameFiles(const fs::path& dropDir, const fs::path& tablesDir, s
 			else if (sibling.is_regular_file(ec) && name == Upper(stem) + ".BMP")
 				CopyIcon(sibling.path(), target / "icon.bmp");
 			else if (sibling.is_regular_file(ec) && (datName == "ADDAMS.DAT" || !wiring.empty()) &&
-				(Upper(sibling.path().extension().string()) == ".ROM" || sibling.path().filename() == wiring.filename()))
+				(Upper(sibling.path().extension().string()) == ".ROM" || roms.find(" " + name + " ") != std::string::npos || sibling.path().filename() == wiring.filename()))
 				fs::copy_file(sibling.path(), target / sibling.path().filename(), fs::copy_options::overwrite_existing, ec);
 			else if (sibling.is_regular_file(ec) && name == Upper(stem) + ".EXE")
 				fs::copy_file(sibling.path(), target / sibling.path().filename(), fs::copy_options::skip_existing, ec);

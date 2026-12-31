@@ -52,13 +52,16 @@ rollovers, flippers, plunger and some holes. It runs on the engine's generic rul
 Pinball Party. `convert.txt` says what was left out and why, `plan.png` shows all walls and ways from above: look at it first when
 a shot does not go where it should.
 
-With `--wiring FILE --rom SET.zip` the machine's own program runs the table (WPC boards of 1991-93). Lamps, flashers, touches and
+With `--wiring FILE --rom SET.zip` the machine's own program runs the table (WPC boards of 1991-93, Stern's
+Whitestar). Lamps, flashers, touches and
 rollovers come from the script, ramps from the table's parts; the wiring file adds what neither says plainly (`WIRING.md`).
 Twilight Zone is the worked example: about 130 lines, no code of its own but for its clock. What took the time:
 - **Which switches are light beams.** Wrong ones look harmless: the lock coil fired on and on. The ROM's texts can tell ("OPTO ..."
   in the French or German switch names), and the program's own switch and clock tests.
 - **Where the program keeps player, ball and score**: save the memory at each stage of a game and compare.
 - **Low rails** (`Wall134`): the engine has one height; where the real ball is lifted over one, make it a short way.
+- **More than four flippers**: The Simpsons Pinball Party has five; the engine had room for four and the fifth stopped the ball.
+- **A plain wall says nothing.** One the script listens to gets a sensor (`touch`), which the converter now sees to.
 - **Models that are ramps** (`MetalRamp1`): leave out their walls (`skip`) and give the middle line.
 
 ## Numbers that carry over

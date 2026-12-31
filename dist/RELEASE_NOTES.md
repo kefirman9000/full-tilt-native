@@ -6,6 +6,15 @@
 
 **Game data is not included.** Copy your original game folders into `Put game files here` and start `FullTiltPinball.exe`: tables are found and sorted automatically.
 
+**New in 0.18.0: The Simpsons Pinball Party (Stern, 2003)**
+- A new table with its real rules, run by the machine's own program: display, music and speech, the living room on the upper
+  playfield with its own flippers, the couch and its multiball, the TV, the garage, Itchy & Scratchy, the Comic Book Guy, Otto and
+  Bart's captive ball. It is the first table with Stern's boards, so others of that maker and time are now within reach.
+- `vpx/convert.py` makes it from your own copy of the Visual Pinball X table (version 4.0) and the ROM set (`simpprty`). The
+  table's art and sounds and the ROMs are not included.
+- First version: tested by the engine's automatic player on Linux, not yet played by a person on Windows. The machine's tiny
+  display inside the TV does not show yet.
+
 **New in 0.17.0: Twilight Zone (Bally, 1993)**
 - A new table with its real rules, run by the machine's own program as The Addams Family is: display, music and speech, the
   door, the slot machine, both ramps with their diverters, the three-ball lock and multiball, the working clock, the gumball machine

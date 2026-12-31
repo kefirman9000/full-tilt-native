@@ -17,7 +17,7 @@ trough 14 13 12 11 10
 serve 1 15
 lane 16
 launch 2 5200
-skip sw16 sw22 sw23
+skip sw16 sw22 sw23 TopPost
 
 # ramps
 mouth right_ramp 584 690 708 680
@@ -69,5 +69,5 @@ drop SW18 18 4 30
 drop sw19 19 4 30
 spinner 21 780 707 882 707
 ball CaughtBall 749 735
-captive CaughtBall 23 22 1400
+captive CaughtBall 23 22 650
 turn 8 HHead@turn RotY 0 45

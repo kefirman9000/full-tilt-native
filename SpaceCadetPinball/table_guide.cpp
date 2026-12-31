@@ -156,6 +156,17 @@ namespace
 			false
 		},
 		{
+			"SIMPSONS.DAT", "The Simpsons Pinball Party",
+			"The Simpsons Pinball Party (Stern, 2003), run by the machine's own program: one to four players, three balls "
+			"each. The left ramp, and the garage once a hit has opened its door, lead to the living room on the upper "
+			"playfield: its flippers work with the lower ones. Shoot under the TV there to start a mode, and lock balls in "
+			"the couch for multiball; the couch then scores the super jackpot. The right ramp is Moe's: it lights the extra "
+			"ball. Knock down the drop targets on the right and shoot behind them for Itchy & Scratchy Multiball. The Comic "
+			"Book Guy lights hurry-ups, Bart's captive ball lights big shots, Otto's target doubles them. Hold a flipper "
+			"for the machine's instant info.",
+			false
+		},
+		{
 			"CADET.DAT", "Space Cadet",
 			"Space Cadet plays with its full original rules: complete missions to rise in rank from Cadet to "
 			"Fleet Admiral. The launch ramp, hyperspace, wormholes, fuel lights, gravity well and black hole play "

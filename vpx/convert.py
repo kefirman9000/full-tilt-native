@@ -330,6 +330,7 @@ class Converter(TableBuilder):
         self.add_frame()
         rubber, metal = d.material(0.98, 0.78, snd['rubber']), d.material(0.99, 0.35, snd['metal'])
         self.add_table(snd['gate'])
+        self.touch = d.kicker(401, 1.2, 402, 0, 406, snd['target'])  # what the program hears of
         self.walls(rubber, metal, snd)
         self.targets(metal, snd)
 
@@ -557,7 +558,7 @@ class Converter(TableBuilder):
                 self.part(1050, line[2], states=states)
             if line[0] == 'ball':  # ball PART x y: a caught ball
                 x, y = float(line[2]), float(line[3])
-                self.part(1000, line[1], wall((*self.world([x, y]), 24 * SCALE)), attributes=(300, metal))
+                self.part(1000, line[1], wall((*self.world([x, y]), 24 * SCALE)), attributes=(300, metal, 400, self.touch))
                 self.plan.append((line[1], circle(x, y, 24, 12), False))
             if line[0] in ('wallon', 'walloff') and t.items[line[2].split('@')[0]].type == 'Flipper':  # a diverter made from a flipper: a wall where it stands
                 item = t.items[line[2].split('@')[0]]
@@ -620,7 +621,7 @@ class Converter(TableBuilder):
                 kick = self.dat.kicker(401, 3.0, 402, item.f('SLGF', 30) * 100 * SCALE * 0.17, 406, snd['sling'])
                 still(item, poly, rubber, (400, kick))
             else:
-                still(item, poly, metal)
+                still(item, poly, metal, (400, self.touch) if self.switch(item.name) is not None else ())
         for item in t.of_type('Rubber'):
             if item.i('CLDR', 1) and 10 < item.f('HTTP') < 50:
                 still(item, self.grown(item.outline(step=30), (item.i('WDTP') or 8) / 2), rubber)
@@ -650,14 +651,13 @@ class Converter(TableBuilder):
             still(item, hull, metal)
 
     def targets(self, metal, snd):
-        touch = self.dat.kicker(401, 1.2, 402, 0, 406, snd['target'])
         for item in self.table.of_type('HitTarget'):
             box = self.target_box(item)
             upper = item.vec('VPOS')[2] > 60 and self.upper is not None and self.on_upper(box)
             if item.vec('VPOS')[2] > 40 and not upper:
                 self.note('left out', item, 'on another level')
                 continue
-            self.part(1000, item.name, wall(self.solid_wall(box)), attributes=(300, metal, 400, touch) + ((602, 1) if upper else ()))
+            self.part(1000, item.name, wall(self.solid_wall(box)), attributes=(300, metal, 400, self.touch) + ((602, 1) if upper else ()))
             self.plan.append((item.name, box, upper))
             if item.name in self.drops:
                 self.part(1050, item.name + '@', *self.sprite([Mesh(m.verts, m.tris, m.color, m.texture, 1.0) for m in self.target_meshes(item)]))

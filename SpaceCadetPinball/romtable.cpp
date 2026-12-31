@@ -572,6 +572,12 @@ namespace
 	void SendSound()
 	{
 		auto& made = Board->Sound();
+		if (pb::DevDebug && getenv("ROM_WAV")) // development: what the sound board plays, as raw floats
+		{
+			static auto file = fopen(getenv("ROM_WAV"), "wb");
+			if (file)
+				fwrite(made.data(), sizeof made[0], made.size(), file);
+		}
 		if (MixRate)
 		{
 			RingVolume = options::Options.Sounds ? static_cast<int>(options::Options.SoundVolume) : 0;

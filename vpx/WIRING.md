@@ -7,11 +7,13 @@ machine's numbers; coils of the extra driver board are 37 to 44 (VPinMAME's 51 t
 
 | Line | Meaning |
 |---|---|
-| `cpu FILE`, `sound U18 U15 U14` | the ROM files |
-| `ram GAME PLAYER BALL SCORE` | hexadecimal: game running (1), player, ball, first player's score (6 bytes each) |
+| `board whitestar` | the machine's boards: `wpc` (Williams / Bally 1991-93, if the line is missing) or `whitestar` (Sega / Stern 1995-2004) |
+| `cpu FILE`, `display FILE`, `sound U18 U15 U14` | the ROM files; WPC has none for its display. Whitestar's sound: U7, then the samples |
+| `ram GAME PLAYER BALL SCORE [BYTES]` | hexadecimal: game running (not 0), player, ball, first player's score (6 bytes each, or BYTES) |
 | `opto N ...`, `closed N ...` | light beams; switches that are always closed |
-| `flipper lowerright PART` | also lowerleft, upperright, upperleft |
+| `flipper lowerright PART` | also lowerleft, upperright, upperleft; `coil15` and so on where a coil drives it |
 | `balls N`, `trough S1 S2 ...`, `outhole SWITCH COIL`, `serve COIL`, `lane SWITCH` | the first trough switch is the ball served next |
+| `serve COIL [SWITCH]`, `launch COIL SPEED` | the switch the ball passes on its way to the lane; an automatic plunger |
 | `metalball SWITCH` | closed when the ball to be served is a steel one |
 | `servehold COIL HOLD` | with that coil on, a served ball goes there and not to the plunger |
 | `way NAME LEAST GOAL : RAMP RAMP ...` | converter only: a way along the table's own ramps; `-RAMP` from its top |
@@ -21,9 +23,15 @@ machine's numbers; coils of the extra driver board are 37 to 44 (VPinMAME's 51 t
 | `hole NAME x y REACH [LEVEL SWITCH]` | a hole that leads to it |
 | `hold NAME SWITCH x y z COIL GOAL` | holds a ball until the coil lets it go; `behind NAME NEXT`: rolls on when NEXT is free |
 | `magnet COIL x y SIZE STRENGTH LEVEL grab/once/pull` | cvpmMagnet's numbers |
-| `exit LEVEL ax ay bx by GOAL` | the edge of an upper playfield |
+| `upper WALL` | converter only: the wall whose top is the upper playfield. Walls, targets and flippers up there follow by themselves |
+| `exit LEVEL ax ay bx by GOAL` | a line at which a ball leaves an upper playfield |
+| `fall LEVEL GOAL` | what becomes of a ball that leaves it anywhere else |
+| `drop PART SWITCH RESET [TRIP]` | a drop target, its bank's reset coil and the coil that lets it fall |
+| `spinner SWITCH ax ay bx by` | a spinner between two points |
+| `ball PART x y`, `captive PART NEAR FAR SPEED` | a captive ball: its switches, and how fast a hit reaches the far one |
+| `turn COIL PART@turn AXIS FROM TO` | a model that turns with a coil (RotX, RotY, RotZ, ObjRotX ...; degrees) |
 | `zone SWITCH x y REACH LEVEL`, `touch PART SWITCH` | more rollovers and targets |
-| `wallon COIL FLIPPER@on`, `walloff COIL FLIPPER@off` | a diverter the table makes from a flipper |
+| `wallon COIL FLIPPER@on`, `walloff COIL FLIPPER@off` | a diverter the table makes from a flipper; also any wall that a coil raises or lowers |
 | `clock FORWARD BACK`, `hands LONG SHORT`, `store MOTOR SWITCH BALLS WAY` | Twilight Zone's clock and gumball machine |
 | `coilsound COIL NAME`, `skip PART ...` | a sound for a coil; parts the converter leaves out |
 
