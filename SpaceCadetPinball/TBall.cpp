@@ -156,7 +156,7 @@ void TBall::SetStyle(const std::string& style)
 				depths.push_back(visVec ? proj::z_distance(*visVec) : 0.0f);
 			}
 			// without a marble (or its data) a converted table shows the engine's steel ball
-			if ((marbleStyle && marbles::Build(style, frames, marble)) || (pb::VpxTable && steel_ball::Build(frames, marble)))
+			if ((marbleStyle && marbles::Build(style, frames, marble)) || (pb::VpxTable && steel_ball::Build(style == "classic", frames, marble)))
 			{
 				ListBitmap->clear();
 				for (size_t index = 0; index < marble.size(); ++index)
@@ -206,6 +206,8 @@ std::vector<std::string> TBall::AvailableStyles()
 		styles.push_back("smiley");
 	else if (SmileyAltAvailable())
 		styles.push_back("smiley_alt");
+	if (pb::VpxTable)
+		styles.push_back("classic"); // see steel_ball.h
 	// Marble Drop's marbles, when its files are in tables/_MarbleDrop (see marble_balls.h)
 	for (auto& marble : marbles::Styles())
 		styles.push_back(marble);

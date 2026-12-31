@@ -802,6 +802,8 @@ void selftest::Frame(float dtMilliSec)
 
 	// Flippers: flip a side when a ball comes near one of its flippers; after 6 s without a flip, a random side
 	// (as a player answers a rule's question, e.g. Mad Scientist's flask: left mixes, right empties)
+	if (getenv("FT2_HANDS_OFF")) // development: ROM_SHOTS works the flippers
+		return;
 	const std::vector<TFlipper*>* sides[2] = {&table->FlippersL, &table->FlippersR};
 	static float idleFlip = 0.0f;
 	idleFlip += dt;

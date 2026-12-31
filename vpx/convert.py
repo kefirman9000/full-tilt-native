@@ -687,6 +687,10 @@ class Converter(TableBuilder):
             if near.sum() < 3 or not self.on_table(verts, -5):
                 continue
             hull = self.hull(verts[near, :2])
+            middle = (hull.min(0) + hull.max(0)) / 2
+            away = np.linalg.norm(hull - middle, axis=1)
+            if len(hull) > 5 and away.max() < 40 and away.min() > 0.85 * away.max():  # a round post: with a corner on top, never a
+                hull = circle(*middle, away.max(), 16)                                # flat side for a ball to lie on
             if len(hull) < 3:
                 continue
             if np.ptp(hull, axis=0).max() > 160:  # its outline would close off what it only surrounds

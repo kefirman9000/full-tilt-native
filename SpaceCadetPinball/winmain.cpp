@@ -899,7 +899,7 @@ void winmain::RenderUi()
 							ball->SetStyle(style);
 					};
 					auto styles = TBall::AvailableStyles();
-					if (ImGui::MenuItem("Standard", nullptr, Options.BallStyle.V.empty() ||
+					if (ImGui::MenuItem(pb::VpxTable ? "Standard (steel)" : "Standard", nullptr, Options.BallStyle.V.empty() ||
 						std::find(styles.begin(), styles.end(), Options.BallStyle.V) == styles.end()))
 						pick("");
 					bool tableBalls = false, marbleSeparator = false;
@@ -918,7 +918,7 @@ void winmain::RenderUi()
 						else
 						{
 							tableBalls = true;
-							label = style == "smiley_alt" ? "smiley" : style;
+							label = style == "smiley_alt" ? "smiley" : style == "classic" ? "Full Tilt" : style;
 							std::replace(label.begin(), label.end(), '_', ' ');
 							if (!label.empty())
 								label[0] = static_cast<char>(toupper(static_cast<unsigned char>(label[0])));

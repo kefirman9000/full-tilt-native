@@ -593,6 +593,8 @@ void pb::timed_frame(float timeDelta)
 			auto ball = MainTable->BallList[ballIndex];
 			if (!ball->CollisionDisabledFlag && ballSteps[ballIndex] >= step)
 			{
+				auto wayLeft = 1e9f; // converted tables: of this step, after a collision
+				int hits = 0;
 				for (auto distanceSum = 0.0f; distanceSum < BallHalfRadius;)
 				{
 					// The layer is read again for every ray: a ramp exit that moves the ball to another layer must
@@ -609,6 +611,15 @@ void pb::timed_frame(float timeDelta)
 					{
 						ray.MaxDistance = BallHalfRadius;
 					}
+					if (VpxTable)
+					{
+						// The original goes the whole way again after a collision: a ball at rest gains height with
+						// every touch that way and keeps trembling. Here it goes what is left, at its new speed.
+						ray.MaxDistance = std::min(ray.MaxDistance, wayLeft);
+						if (ray.MaxDistance < 1e-5f || hits > 8)
+							break;
+					}
+					auto speedBefore = ball->Speed;
 
 					TEdgeSegment* edge = nullptr;
 					auto distance = TTableLayer::edge_manager->FindCollisionDistance(&ray, ball, &edge);
@@ -645,6 +656,9 @@ void pb::timed_frame(float timeDelta)
 					if (distance <= 0.0f || ball->CollisionDisabledFlag)
 						break;
 					distanceSum += distance;
+					hits++;
+					wayLeft = std::max(0.0f, ray.MaxDistance - distance) *
+						(speedBefore > 0 ? std::min(1.0f, ball->Speed / speedBefore) : 1.0f);
 				}
 			}
 		}
