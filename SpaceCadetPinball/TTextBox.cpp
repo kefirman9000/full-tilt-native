@@ -166,7 +166,7 @@ void TTextBox::DrawImGui()
 	rect.w = Width;
 	rect.h = Height;
 
-	rect = fullscrn::GetScreenRectFromPinballRect(rect);
+	rect = fullscrn::GetScreenRectFromPinballRect(render::PanelBox(rect));
 
 	ImGui::SetNextWindowPos(ImVec2(static_cast<float>(rect.x), static_cast<float>(rect.y)));
 	ImGui::SetNextWindowSize(ImVec2(static_cast<float>(rect.w), static_cast<float>(rect.h)));
@@ -177,17 +177,32 @@ void TTextBox::DrawImGui()
 	{
 		auto fontScale = fullscrn::GetScreenToPinballRatio();
 		if (pb::VpxTable) // its picture is larger than the font is made for
-			fontScale *= static_cast<float>(fullscrn::resolution_array[fullscrn::GetResolution()].TableWidth) / 640.0f;
+			fontScale *= static_cast<float>(fullscrn::resolution_array[fullscrn::GetResolution()].TableWidth) / 640.0f *
+				(Height > render::vscreen->Height / 10 ? 1.4f : 1.0f); // larger in the large boxes
 		ImGui::SetWindowFontScale(fontScale);
+		ImGui::PushStyleColor(ImGuiCol_Text, pb::TextBoxColor);
 		if (pb::VpxTable)
 		{
-			auto size = ImGui::CalcTextSize(CurrentMessage->Text);
-			ImGui::SetCursorPos(ImVec2(std::max(0.0f, (rect.w - size.x) / 2), std::max(0.0f, (rect.h - size.y) / 2)));
+			// every line in the middle of the box
+			std::vector<std::string> lines(1);
+			for (auto c = CurrentMessage->Text; *c; c++)
+				if (*c == '\n')
+					lines.emplace_back();
+				else
+					lines.back() += *c;
+			while (lines.size() > 1 && lines.back().empty())
+				lines.pop_back();
+			auto high = ImGui::GetTextLineHeight() * 1.15f;
+			auto y = std::max(0.0f, (rect.h - high * lines.size()) / 2);
+			for (auto& line : lines)
+			{
+				ImGui::SetCursorPos(ImVec2(std::max(0.0f, (rect.w - ImGui::CalcTextSize(line.c_str()).x) / 2), y));
+				ImGui::TextWrapped("%s", line.c_str());
+				y += high;
+			}
 		}
-
-		// ToDo: centered text in FT
-		ImGui::PushStyleColor(ImGuiCol_Text, pb::TextBoxColor);
-		ImGui::TextWrapped("%s", CurrentMessage->Text);
+		else // ToDo: centered text in FT
+			ImGui::TextWrapped("%s", CurrentMessage->Text);
 		ImGui::PopStyleColor();
 	}
 	ImGui::End();

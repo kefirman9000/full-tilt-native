@@ -53,6 +53,9 @@ public:
 	static SDL_Rect DestinationRect;
 	// Full Tilt 1-style side panel (Options > Graphics > Side Score Panel); zero size when off
 	static SDL_Rect SidePanelRect;
+	static SDL_Rect PanelBox(SDL_Rect box); // vscreen: where a converted table's message box is shown
+	static SDL_Rect DisplayStripRect; // window: above the table, for the dot-matrix display (empty: not wanted)
+	static SDL_Rect DisplayPlace; // vscreen: where a converted table's picture has the machine's display (empty: none)
 	static constexpr float SidePanelShare = 0.34f;
 
 	static void init(gdrv_bitmap8* bmp, int width, int height);

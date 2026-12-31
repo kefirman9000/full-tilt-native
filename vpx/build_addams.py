@@ -20,8 +20,6 @@ from partout import floats, label, shorts, value, wall
 from scene import Frame, tube
 
 ROMS = ('addam_l7.rom', 'tafu18l1.rom')
-PANEL = (904, 12, 524)     # x, y, width at 1440 x 1080
-DISPLAY = (910, 18, 512, 128)  # the dot matrix, four pixels a dot at the largest size
 
 # engine sound: (sound in the table, loudness)
 SOUNDS = {
@@ -91,25 +89,13 @@ class Builder(TableBuilder):
         self.base = frame
 
     def panel(self, color):
-        """right of the table: the display, the message boxes and the instruction card"""
-        s = SUPER
-        grid = np.linspace(0, 1, HIGH * s)[:, None, None]
-        color[:, 897 * s:] = np.array([0.10, 0.04, 0.16]) * (1 - grid) + np.array([0.02, 0.01, 0.04]) * grid
-        x, y, w = PANEL
-        color[y * s:(y + 140) * s, x * s:(x + w) * s] = 0.02
-        self.boxes = [(x, y + 152, w, 58), (x, y + 216, w, 58)]
-        for bx, by, bw, bh in self.boxes:
-            color[by * s:(by + bh) * s, bx * s:(bx + bw) * s] = 0
-        card = self.table.image('instruction card')
-        high = round(w * card.shape[0] / card.shape[1])
-        self.paste(color, card, x, HIGH - 12 - high, w, high)
-        field = scenery.brighter(scenery.playfield(self.table))  # between them the playfield's middle, in its own colours
+        """right of the table: where the art goes the playfield's middle, in its own colours (the file has no backglass)"""
+        field = scenery.brighter(scenery.playfield(self.table))
         h, across = field.shape[:2]
-        top, free = y + 286, HIGH - 24 - high - (y + 286)
         x0, x1 = 268 / self.table.width, 698 / self.table.width
-        tall = (x1 - x0) * self.table.width * free / w / self.table.height
-        middle = 1290 / self.table.height
-        self.paste(color, field[int((middle - tall / 2) * h):int((middle + tall / 2) * h), int(x0 * across):int(x1 * across)], x, top, w, free)
+        tall = (x1 - x0) * self.table.width / 1.25 / self.table.height
+        middle = 1240 / self.table.height
+        self.classic_panel(color, field[int((middle - tall / 2) * h):int((middle + tall / 2) * h), int(x0 * across):int(x1 * across)], 1.25)
 
     def bulb(self, color, x, y, z, reach, tint, strength):
         """a light in the air: a soft round glow"""
@@ -297,7 +283,7 @@ class Builder(TableBuilder):
                 box = [round(k * w / WIDE) for k in self.boxes[n]]
                 d.add([value(200)] + ([label(name)] if r == 0 else []) + [shorts(1500, *box, 0, 0, 0)])
         # the dot matrix display: the engine paints the dots into this picture
-        x, y, w, h = DISPLAY
+        x, y, w, h = self.display
         mask = np.zeros(self.base.depth.shape, bool)
         mask[y * SUPER + 6:(y + h) * SUPER - 6, x * SUPER + 6:(x + w) * SUPER - 6] = True  # `pictures` adds 6 around it
         mask[y * SUPER + 6 - 6:(y + h) * SUPER, x * SUPER:(x + w) * SUPER] = True

@@ -113,6 +113,9 @@ void fullscrn::window_size_changed()
 	int menuHeight = options::Options.ShowMenu ? winmain::MainMenuHeight : 0;
 	height -= menuHeight;
 	auto res = &resolution_array[resolution];
+	// The dot-matrix display above the table: a strip across the top (converted tables have theirs in the picture)
+	int strip = options::Options.DisplayOnTop && options::Options.DotMatrix.V && !pb::VpxTable ? height * 14 / 100 : 0;
+	height -= strip;
 	// Full Tilt 1-style side panel for FT2 tables: keep a column on the right for score and art
 	auto fullWidth = width;
 	bool sidePanel = pb::FT2FullScreen && options::Options.SidePanel;
@@ -141,7 +144,7 @@ void fullscrn::window_size_changed()
 
 	render::DestinationRect = SDL_Rect
 	{
-		OffsetX, OffsetY + menuHeight,
+		OffsetX, OffsetY + menuHeight + strip,
 		width - offset2X, height - offset2Y
 	};
 	render::SidePanelRect = SDL_Rect{0, 0, 0, 0};
@@ -155,6 +158,8 @@ void fullscrn::window_size_changed()
 		render::SidePanelRect = SDL_Rect{render::DestinationRect.x + render::DestinationRect.w, render::DestinationRect.y,
 		                                 panelW, render::DestinationRect.h};
 	}
+	render::DisplayStripRect = strip ? SDL_Rect{render::DestinationRect.x, render::DestinationRect.y - strip + 2,
+	                                            render::DestinationRect.w, strip - 4} : SDL_Rect{};
 }
 
 SDL_Rect fullscrn::GetScreenRectFromPinballRect(SDL_Rect rect)

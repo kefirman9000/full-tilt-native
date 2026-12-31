@@ -1,5 +1,8 @@
 #include "pch.h"
 #include "score.h"
+#include "TTextBox.h"
+#include "TPinballTable.h"
+#include "high_score.h"
 
 #include "EmbeddedData.h"
 #include "fullscrn.h"
@@ -213,4 +216,37 @@ void score::string_format(int score, char* str)
 				score % 1000);
 		}
 	}
+}
+
+void score::show_board(int player, bool playing)
+{
+	static std::string shown;
+	auto box = pb::MissTextBox;
+	auto table = pb::MainTable;
+	if (!box || !table || box->Height < render::vscreen->Height / 10) // tables converted before 0.18.1 have a small one
+		return;
+	auto number = [](int value)
+	{
+		auto text = std::to_string(std::max(value, 0));
+		for (int at = static_cast<int>(text.size()) - 3; at > 0; at -= 3)
+			text.insert(at, ",");
+		return text;
+	};
+	std::string text;
+	if (!playing)
+		text = "Press F2 to start\n";
+	else if (table->PlayerCount == 1)
+		text = "Player 1\n" + number(table->PlayerScores[0].Score) + "\n";
+	else
+		for (int k = 0; k < table->PlayerCount; k++)
+			text += (k == player - 1 ? "> " : "  ") + std::to_string(k + 1) + "   " + number(table->PlayerScores[k].Score) + "\n";
+	auto& best = high_score::highscore_table[0];
+	if (best.Score > 0)
+		text += (text.empty() ? "" : "\n") + std::string("High score\n") + number(best.Score) + "  " + best.Name;
+	if (text == shown && box->CurrentMessage)
+		return;
+	shown = text;
+	box->Clear();
+	if (!text.empty())
+		box->Display(text.c_str(), -1.0f);
 }

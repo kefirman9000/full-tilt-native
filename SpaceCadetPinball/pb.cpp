@@ -218,6 +218,7 @@ void pb::SelectDatFile(const std::vector<const char*>& dataSearchPaths)
 	const char* ft2Dat = !TableFile.empty() ? TableFile.c_str() : getenv("FT2_DAT");
 	FT2Table = ft2Dat && *ft2Dat;
 	FT2FullScreen = VpxTable = false;
+	render::DisplayPlace = SDL_Rect{};
 	if (FT2Table)
 		datFileNames[0] = ft2Dat;
 
