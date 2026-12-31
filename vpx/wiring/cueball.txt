@@ -8,6 +8,8 @@ sound yrom1.bin drom1.bin arom1.bin arom2.bin
 # System 3 drives the flippers from their buttons while the game is on (relay Q, solenoid 32)
 flipper lowerleft LeftFlipper
 flipper lowerright RightFlipper
+# the side panel: the backglass, the left of the two copies in the backdrop picture
+panel backdrop 0 0 0.42 0.455
 
 # bsTrough: InitSw 40 (outhole), 41; Balls = 3; SolOut 28, SolIn 29
 balls 3

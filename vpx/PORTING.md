@@ -76,7 +76,16 @@ the app cannot run yet) plays on the generic rules: four flippers, seven bumpers
 (Gottlieb 1992, ROM `cueball`: a Gottlieb System 3 board, not emulated) converts and looks right, but cannot be played: its
 shooter lane runs up a ramp (`Ramp389`, height 0 to 50) over two walls 50-55 high (`Wall17`, `Wall18`), and ramps are
 ways for the ball only with a wiring file and a ROM (`romtable`'s rails). In generic mode the launched ball climbs to the
-walls and falls back, every time. What they showed in the picture:
+walls and falls back, every time.
+**Cue Ball Wizard on its ROM** (later the same day): the Gottlieb System 3 board is emulated now (`board gts3`:
+SpaceCadetPinball/gts3.*, a 65C02 in m65c02.*; the sound board not yet) and `wiring/cueball.txt` plays a whole game. Found on
+the way:
+- **Factory settings.** System 3 keeps each setting three times (Cue Ball: 0680, 0700, 0780 + n). At power-on the ROM keeps
+  what two copies agree on and loads its defaults where all three differ. An all-zero RAM agrees on 0: coins counted
+  nothing, replay read 00. A fresh RAM is filled with a pattern now (address / 128) and the ROM sets itself up.
+- **The plunger gate** (`PlungerGate`, 0-104 high) stands across the left wire return (`Ramp2025`, 60 high). A shot ball
+  waits there until coil 8: a `hold` with no switch, at 0.63 of the wire (`-Ramp2025@0-0.63`), then `-Ramp2025@0.66-1`.
+- **The side panel**: the backglass is the left half of the table's `backdrop` picture (`panel backdrop 0 0 0.42 0.455`). What they showed in the picture:
 - **Parts under the playfield.** VP hides them; drawn, Show Boat's `Blackout` (a black ramp the table's width, 24 units
   down) covered the whole playfield. Ramps whose top is below 0 are left out now (`not drawn, under the playfield`).
 - **Pictures on ramps in wrap mode** (`ALGN` 1: decals, aprons, cards) run 1 at the ramp's start to 0 at its end, as VP's

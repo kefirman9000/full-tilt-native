@@ -3,11 +3,12 @@
 `wiring/NAME.txt` says about a table what `convert.py` cannot read from it. The converter puts it together with what it does read
 into `TABLE.WIR`, next to `TABLE.DAT`; the engine (`SpaceCadetPinball/romtable.cpp`) reads only that. One thing a line, `#` starts a
 comment. Coordinates are the Visual Pinball table's (x to the right, y towards the player, z up). Coils and switches are the
-machine's numbers; coils of the extra driver board are 37 to 44 (VPinMAME's 51 to 58).
+machine's numbers; coils of the extra driver board are 37 to 44 (VPinMAME's 51 to 58). On `gts3` a switch or lamp is
+column * 10 + row as in the script; the cabinet's switches: 0-3 coins, 4 start, -8 test, -7 tilt, -6 slam; coils 1-32.
 
 | Line | Meaning |
 |---|---|
-| `board whitestar` | the machine's boards: `wpc` (Williams / Bally 1991-93, if the line is missing) or `whitestar` (Sega / Stern 1995-2004) |
+| `board whitestar` | the machine's boards: `wpc` (Williams / Bally 1991-93, if the line is missing) or `whitestar` (Sega / Stern 1995-2004) or `gts3` (Gottlieb System 3, 1989-96; no sound board yet) |
 | `cpu FILE`, `display FILE`, `sound U18 U15 U14` | the ROM files; WPC has none for its display. Whitestar's sound: U7, then the samples |
 | `ram GAME PLAYER BALL SCORE [BYTES]` | hexadecimal: game running (not 0), player, ball, first player's score (6 bytes each, or BYTES) |
 | `opto N ...`, `closed N ...` | light beams; switches that are always closed |
@@ -23,7 +24,7 @@ machine's numbers; coils of the extra driver board are 37 to 44 (VPinMAME's 51 t
 | `wall NAME x y x y ...` | converter only: a wall the table does not have |
 | `metalball SWITCH` | closed when the ball to be served is a steel one |
 | `servehold COIL HOLD` | with that coil on, a served ball goes there and not to the plunger |
-| `way NAME LEAST GOAL : RAMP RAMP ...` | converter only: a way along the table's own ramps; `-RAMP` from its top |
+| `way NAME LEAST GOAL : RAMP RAMP ...` | converter only: a way along the table's own ramps; `-RAMP` from its top; `RAMP@A-B` only that stretch, A and B parts of its length in the way's direction |
 | `rail NAME LEAST GOAL`, `points NAME x y z ...` | a way by its middle line. LEAST: the speed it keeps, 0: free |
 | `contact NAME SWITCH x y [metal]` | a switch on it; metal: the white ball does not close it |
 | `mouth NAME ax ay bx by [LEVEL]` | its foot: the ball goes in over the line from A's right hand side |
