@@ -360,12 +360,12 @@ class Library:
             row['rom'] = recipe['rom'] + '.zip'
             named = next((p for p in self.sets if os.path.basename(p).lower() == row['rom'].lower()), None)
             if missing:
+                used.add(named)
                 message = 'Needs the ROM set %s. Drop it here.' % row['rom']
                 if len(missing) < len(needed):
                     message = 'The ROM set is not complete: %s missing. Drop in the full %s.' % (', '.join(missing[:3]) + (' and more' if len(missing) > 3 else ''), row['rom'])
                 elif named:
                     message = 'Your %s is not the ROM set (it has other files in it, such as colours). Drop in the real %s.' % (row['rom'], row['rom'])
-                    used.add(named)
                 row.update(state='missing', message=message)
                 return
             for n in needed:
