@@ -76,6 +76,10 @@ set(SOURCE_FILES
         SpaceCadetPinball/machine.cpp
         SpaceCadetPinball/machine.h
         SpaceCadetPinball/whitestar.cpp
+        SpaceCadetPinball/gts3.cpp
+        SpaceCadetPinball/gts3.h
+        SpaceCadetPinball/m65c02.cpp
+        SpaceCadetPinball/m65c02.h
         SpaceCadetPinball/whitestar.h
         SpaceCadetPinball/addams.h
         SpaceCadetPinball/m6809.cpp

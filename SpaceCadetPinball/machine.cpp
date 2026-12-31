@@ -1,6 +1,7 @@
 #include "pch.h"
 #include "machine.h"
 
+#include "gts3.h"
 #include "whitestar.h"
 #include "wpc.h"
 #include "wpc_sound.h"
@@ -82,6 +83,67 @@ namespace
 		void RestartSound() override { B.Speaker.PowerOn(); }
 	};
 
+	// Gottlieb System 3 (1989-96), dot matrix generation. Switches and lamps by PinMAME's numbers: column * 10 + row
+	class Gts3Machine : public Machine
+	{
+		Gts3Board B;
+		std::vector<float> Silence;
+		bool Left = false, Right = false;
+
+	public:
+		Gts3Machine()
+		{
+			LastCoil = 32;
+			LastSwitch = 117;
+			StartSwitch = 4;
+			TiltSwitch = -7;
+			CoinsAPlayer = 2;
+			BootTime = 8;
+		}
+		bool Load(const std::string& cpu, const std::string& display, const std::vector<std::string>& sound) override
+		{
+			return B.Load(cpu, display);
+		}
+		void PowerOn() override { B.PowerOn(); }
+		void Run(float seconds) override
+		{
+			B.Quiet = Quiet;
+			B.Run(seconds);
+		}
+		void Switch(int number, bool closed) override { B.Switch(number, closed); }
+		void Pulse(int number, double seconds) override { B.Pulse(number, seconds); }
+		bool SwitchState(int number) const override { return B.SwitchState(number); }
+		void Coin() override
+		{
+			B.Pulse(1, 0.06); // coin 1
+			B.Quiet = Quiet;
+			B.Run(0.3);
+		}
+		void FlipperButton(bool left, bool down) override
+		{
+			(left ? Left : Right) = down;
+			B.Switch(left ? 81 : 82, down); // FLIP8182: the buttons are switches too
+		}
+		bool FlipperUp(const std::string& place) const override
+		{
+			// the flippers are wired to their buttons, with power while relay Q (solenoid 32) is on
+			bool left = place.find("left") != std::string::npos;
+			return B.GameOn() && (left ? Left : Right);
+		}
+		void EndOfStroke(bool, bool, bool) override {} // no end of stroke switches on System 3
+		bool Coil(int number) const override { return B.Coil(number); }
+		bool CoilNow(int number) const override { return B.CoilNow(number); }
+		bool TakeCoil(int number) override { return B.TakeCoil(number); }
+		float Lamp(int number) const override { return B.Lamp(number); }
+		const uint8_t* Dots() const override { return B.Dots(); }
+		uint8_t Peek(int address) const override { return B.Peek(static_cast<uint16_t>(address)); }
+		std::vector<uint8_t> SaveRam() const override { return B.SaveRam(); }
+		void LoadRam(const std::vector<uint8_t>& ram) override { B.LoadRam(ram); }
+		std::vector<float>& Sound() override { return Silence; } // TODO the sound board (yrom1, drom1, arom1, arom2)
+		void SetRate(int) override {}
+		void RestartSound() override {}
+	};
+
 	class WhitestarMachine : public Machine
 	{
 		WhitestarBoard B;
@@ -151,5 +213,7 @@ std::unique_ptr<Machine> Machine::Make(const std::string& board)
 		return std::unique_ptr<Machine>(new WpcMachine());
 	if (board == "whitestar")
 		return std::unique_ptr<Machine>(new WhitestarMachine());
+	if (board == "gts3")
+		return std::unique_ptr<Machine>(new Gts3Machine());
 	return nullptr;
 }
