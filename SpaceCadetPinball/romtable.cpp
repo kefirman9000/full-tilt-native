@@ -7,6 +7,7 @@
 #include "ft_log.h"
 #include "gdrv.h"
 #include "loader.h"
+#include "machine.h"
 #include "options.h"
 #include "pb.h"
 #include "render.h"
@@ -20,9 +21,8 @@
 #include "TPlunger.h"
 #include "TTextBox.h"
 #include "vpx_rules.h"
-#include "wpc.h"
-#include "wpc_sound.h"
 
+#include <algorithm>
 #include <atomic>
 #include <cmath>
 #include <deque>
@@ -45,30 +45,6 @@ namespace
 	{
 		float X, Y, Z;
 		Spot(float x = 0, float y = 0, float z = 0) : X(x), Y(y), Z(z) {}
-	};
-
-	// ---- the boards ----
-
-	struct Machine : WpcBoard
-	{
-		WpcSoundBoard Speaker;
-		bool Quiet = false; // while time is made up for: no sound
-
-		void SoundWrite(int port, uint8_t value) override
-		{
-			if (Quiet)
-				return;
-			if (port)
-				Speaker.PowerOn();
-			else
-				Speaker.Command(value);
-		}
-		uint8_t SoundRead(int port) override { return Quiet ? 0 : Speaker.Reply(port == 1); }
-		void SoundRun(int cycles) override
-		{
-			if (!Quiet)
-				Speaker.Run(cycles);
-		}
 	};
 
 	// ---- what the wiring file says ----
@@ -101,11 +77,11 @@ namespace
 
 	struct Wiring
 	{
-		std::string Title, Cpu;
+		std::string Title, Board = "wpc", Cpu, Display;
 		std::vector<std::string> Sound;
 		std::vector<int> Optos, Closed, Trough;
 		std::map<std::string, int> Touches;
-		std::map<std::string, std::string> FlipperNames;
+		std::vector<std::pair<std::string, std::string>> Flippers; // place or coil, part
 		std::map<std::string, Rail> Rails;
 		std::map<std::string, Holder> Holders;
 		std::vector<Mouth> Mouths;
@@ -113,15 +89,28 @@ namespace
 		std::vector<Zone> Zones;
 		std::vector<Magnet> Magnets;
 		std::vector<Exit> Exits;
+		struct DropTarget { std::string Name; int Number, Up, Down; bool Fallen; };
+		std::vector<DropTarget> Drops;
+		struct Spinner { int Number; float Ax, Ay, Bx, By; float Turns, In; };
+		std::vector<Spinner> Spinners;
+		struct Turn { int Coil; std::string Name; float At; int Shown; };
+		std::vector<Turn> Turns;                                   // a part that swings while a coil is on
+		struct Captive { std::string Name; int Near, Far; float Hard; };
+		std::vector<Captive> Captives;                             // a caught ball: hit hard enough it reaches the far switch
 		std::vector<float> Heights{0};
+		std::vector<Spot> Floor;   // the upper playfield's outline
+		Goal Fall;                 // what becomes of a ball that leaves it, exits apart
 		std::vector<std::pair<int, std::string>> OnParts, OffParts; // walls that are there while a coil is on, or off
 		std::vector<std::pair<int, std::string>> Shows;             // coil -> part with two pictures
 		std::map<int, std::string> CoilSounds;
 		int Balls = 3, Outhole = 0, OutholeCoil = 0, ServeCoil = 0, Lane = 0, MetalBall = 0;
+		int ServeSwitch = 0;        // closes for a moment while a ball is served
+		int LaunchCoil = 0;         // shoots the ball out of the plunger lane
+		float LaunchSpeed = 0;
 		int AutoCoil = 0;           // with it on, a served ball goes to the holder AutoHold
 		std::string AutoHold;
 		float DrainY = 0, DrainRight = 0;
-		int RamInGame = 0, RamPlayer = 0, RamBall = 0, RamScore = 0;
+		int RamInGame = 0, RamPlayer = 0, RamBall = 0, RamScore = 0, ScoreBytes = 6;
 		// Twilight Zone's clock and gumball machine
 		int ClockForward = 0, ClockBack = 0;
 		int StoreCoil = 0, StoreTurns = 0, StoreStart = 0;
@@ -151,7 +140,7 @@ namespace
 	float StartIn;
 	bool Playing, WasPlaying;
 	float LampIn, DisplayIn, MissingFor, NudgeAge;
-	uint8_t FlippersUp;
+	std::map<std::string, bool> FlippersUp;
 	int ShownBall, ShownPlayer;
 	float ClockAt; // minutes, 0..720
 	int ClockShown;
@@ -236,8 +225,12 @@ namespace
 		}
 		if (key == "size")
 			return static_cast<bool>(in >> W.Wide >> W.High);
+		if (key == "board")
+			return static_cast<bool>(in >> W.Board);
 		if (key == "cpu")
 			return static_cast<bool>(in >> W.Cpu);
+		if (key == "display")
+			return static_cast<bool>(in >> W.Display);
 		if (key == "sound")
 		{
 			while (in >> name)
@@ -252,13 +245,54 @@ namespace
 			return true;
 		}
 		if (key == "ram")
-			return static_cast<bool>(in >> std::hex >> W.RamInGame >> W.RamPlayer >> W.RamBall >> W.RamScore);
+		{
+			bool good = static_cast<bool>(in >> std::hex >> W.RamInGame >> W.RamPlayer >> W.RamBall >> W.RamScore);
+			if (in >> n)
+				W.ScoreBytes = n;
+			return good;
+		}
 		if (key == "balls")
 			return static_cast<bool>(in >> W.Balls);
 		if (key == "outhole")
 			return static_cast<bool>(in >> W.Outhole >> W.OutholeCoil);
 		if (key == "serve")
-			return static_cast<bool>(in >> W.ServeCoil);
+		{
+			bool good = static_cast<bool>(in >> W.ServeCoil);
+			in >> W.ServeSwitch;
+			return good;
+		}
+		if (key == "launch")
+			return static_cast<bool>(in >> W.LaunchCoil >> W.LaunchSpeed);
+		if (key == "drop") // drop PART switch resetcoil [tripcoil]
+		{
+			Wiring::DropTarget d{};
+			bool good = static_cast<bool>(in >> d.Name >> d.Number >> d.Up);
+			in >> d.Down;
+			W.Drops.push_back(d);
+			return good;
+		}
+		if (key == "spinner") // spinner switch ax ay bx by
+		{
+			Wiring::Spinner p{};
+			bool good = static_cast<bool>(in >> p.Number >> p.Ax >> p.Ay >> p.Bx >> p.By);
+			W.Spinners.push_back(p);
+			return good;
+		}
+		if (key == "turn") // turn coil PART
+		{
+			Wiring::Turn t{};
+			t.Shown = -1;
+			bool good = static_cast<bool>(in >> t.Coil >> t.Name);
+			W.Turns.push_back(t);
+			return good;
+		}
+		if (key == "captive") // captive PART near far speed
+		{
+			Wiring::Captive c{};
+			bool good = static_cast<bool>(in >> c.Name >> c.Near >> c.Far >> c.Hard);
+			W.Captives.push_back(c);
+			return good;
+		}
 		if (key == "servehold")
 			return static_cast<bool>(in >> W.AutoCoil >> W.AutoHold);
 		if (key == "lane")
@@ -276,6 +310,16 @@ namespace
 			W.Heights[n] = z;
 			return true;
 		}
+		if (key == "floor")
+		{
+			Spot p;
+			in >> n;
+			while (in >> p.X >> p.Y)
+				W.Floor.push_back(p);
+			return W.Floor.size() > 2;
+		}
+		if (key == "fall") // fall level GOAL...
+			return static_cast<bool>(in >> n) && ReadGoal(in, W.Fall);
 		if (key == "touch")
 		{
 			if (!(in >> name >> n))
@@ -283,12 +327,12 @@ namespace
 			W.Touches[name] = n;
 			return true;
 		}
-		if (key == "flipper") // lowerright, lowerleft, upperright, upperleft
+		if (key == "flipper") // lowerright, lowerleft, upperright, upperleft (WPC) or coilN
 		{
 			std::string part;
 			if (!(in >> name >> part))
 				return false;
-			W.FlipperNames[name] = part;
+			W.Flippers.emplace_back(name, part);
 			return true;
 		}
 		if (key == "zone")
@@ -472,6 +516,8 @@ namespace
 		for (auto& exit : W.Exits)
 			if (!Known(exit.Then))
 				complain("an exit leads to something unknown");
+		if (!Known(W.Fall))
+			complain("the upper playfield's edge leads to something unknown");
 		if (W.StoreCoil && !W.Rails.count(W.StoreOut))
 			complain("the store leads to something unknown");
 		if (W.Cpu.empty() || W.Sound.empty() || W.Wide <= 0 || W.High <= 0)
@@ -519,13 +565,13 @@ namespace
 			ftlog::Line("Machine: no sound from the machine's sound board (the audio device's format)");
 			return;
 		}
-		Board->Speaker.SetRate(MixRate);
+		Board->SetRate(MixRate);
 		Mix_SetPostMix(MixIn, nullptr);
 	}
 
 	void SendSound()
 	{
-		auto& made = Board->Speaker.Out;
+		auto& made = Board->Sound();
 		if (MixRate)
 		{
 			RingVolume = options::Options.Sounds ? static_cast<int>(options::Options.SoundVolume) : 0;
@@ -717,6 +763,18 @@ namespace
 		return (side(was.X, was.Y, now.X, now.Y, ax, ay) > 0) != (side(was.X, was.Y, now.X, now.Y, bx, by) > 0);
 	}
 
+	bool OnFloor(float x, float y)
+	{
+		bool inside = false;
+		for (size_t k = 0, j = W.Floor.size() - 1; k < W.Floor.size(); j = k++)
+		{
+			auto &a = W.Floor[k], &b = W.Floor[j];
+			if ((a.Y > y) != (b.Y > y) && x < (b.X - a.X) * (y - a.Y) / (b.Y - a.Y) + a.X)
+				inside = !inside;
+		}
+		return inside;
+	}
+
 	bool Catch(TBall* ball, const Spot& was, const Spot& now, int level, float speed) // into a ramp, a hole, or off its level
 	{
 		for (auto& mouth : W.Mouths)
@@ -744,7 +802,15 @@ namespace
 		for (auto& exit : W.Exits)
 			if (exit.Level == level && Crossed(was, now, exit.Ax, exit.Ay, exit.Bx, exit.By))
 				return Send(ball, exit.Then, now, speed);
+		if (level && W.Fall.What != Goal::None && OnFloor(was.X, was.Y) && !OnFloor(now.X, now.Y))
+			return Send(ball, W.Fall, now, speed);
 		return false;
+	}
+
+	bool InLane(const TBall* ball)
+	{
+		auto rest = Table->PlungerPosition;
+		return std::fabs(ball->Position.X - rest.X) < 0.4f && ball->Position.Y > rest.Y - 0.6f;
 	}
 
 	void WatchPlayfield()
@@ -776,8 +842,11 @@ namespace
 			for (auto& zone : W.Zones)
 				if (zone.Level == level && Nearest(was, now, zone.X, zone.Y) < zone.Reach)
 					closed[zone.Number] = true;
-			auto rest = Table->PlungerPosition;
-			inLane |= std::fabs(ball->Position.X - rest.X) < 0.4f && ball->Position.Y > rest.Y - 0.6f;
+			inLane |= level == 0 && InLane(ball);
+			for (auto& spinner : W.Spinners)
+				if (level == 0 && (Crossed(was, now, spinner.Ax, spinner.Ay, spinner.Bx, spinner.By) ||
+				                   Crossed(was, now, spinner.Bx, spinner.By, spinner.Ax, spinner.Ay)))
+					spinner.Turns = std::max(spinner.Turns, std::min(speed / 220, 14.0f)); // by feel (APPROXIMATION)
 			Catch(ball, was, now, level, speed);
 		}
 		for (auto& zone : closed)
@@ -861,6 +930,12 @@ namespace
 			OutholeKick = 0.5f;
 			Play("outhole");
 		}
+		if (!W.OutholeCoil && !Outhole.empty() && OutholeKick <= 0) // no such coil: they roll into the trough by themselves
+		{
+			OutWhite = Outhole.front();
+			Outhole.pop_front();
+			OutholeKick = 0.7f;
+		}
 		if (OutholeKick > 0 && (OutholeKick -= seconds) <= 0)
 			Trough.push_back(OutWhite);
 		if (Board->TakeCoil(W.ServeCoil) && !Trough.empty() && ServeIn <= 0)
@@ -869,6 +944,8 @@ namespace
 			Trough.pop_front();
 			TroughMoves = 0.35f;
 			ServeIn = 0.45f;
+			if (W.ServeSwitch)
+				Board->Pulse(W.ServeSwitch, 0.1);
 			Play("feed");
 		}
 		TroughMoves = std::max(0.0f, TroughMoves - seconds);
@@ -885,6 +962,13 @@ namespace
 				Note(std::string("ball served") + (aside ? " to the kicker" : "") + (ServeWhite ? ", the white one" : ""));
 			}
 		}
+		if (W.LaunchCoil && Board->TakeCoil(W.LaunchCoil))
+			for (auto ball : Table->BallList)
+				if (ball->ActiveFlag && !ball->CollisionComp && InLane(ball))
+				{
+					Release(ball, OnTable(ball), 0, -1, W.LaunchSpeed * (1 + 0.03f * Random()), 0);
+					Play("hole_out", ball);
+				}
 		if (W.Outhole)
 			Board->Switch(W.Outhole, !Outhole.empty());
 		for (size_t k = 0; k < W.Trough.size(); k++)
@@ -915,15 +999,28 @@ namespace
 			Table->BallInDrainFlag = 0;
 	}
 
+	void SetDrop(Wiring::DropTarget& drop, bool fallen)
+	{
+		drop.Fallen = fallen;
+		Board->Switch(drop.Number, fallen);
+		if (auto part = Parts[drop.Name])
+			part->ActiveFlag = !fallen;
+		if (auto picture = Parts[drop.Name + "@"])
+			picture->SpriteSet(fallen ? -1 : 0);
+		Play(fallen ? "target_down" : "target_up");
+	}
+
 	void CoilsToParts()
 	{
 		if (pb::DevDebug)
 		{
 			static bool was[45];
 			std::string on;
-			for (int k = 1; k <= 44; k++)
+			for (int k = 1; k <= Board->LastCoil; k++)
 			{
-				if (k == W.ClockBack || k == W.ClockForward || k == 44 || (k > 28 && k < 37))
+				if (W.Board == "wpc" && (k == W.ClockBack || k == W.ClockForward || k == 44 || (k > 28 && k < 37)))
+					continue;
+				if (std::any_of(Flashers.begin(), Flashers.end(), [&](const std::pair<int, TLight*>& f) { return f.first == k; }))
 					continue;
 				if (Board->Coil(k) && !was[k])
 					on += " " + std::to_string(k);
@@ -931,6 +1028,20 @@ namespace
 			}
 			if (!on.empty())
 				Note("coils" + on);
+			static std::set<int> closed;
+			std::string shut;
+			for (int k = 1; k <= Board->LastSwitch; k++)
+			{
+				bool now = k % 10 != 9 || W.Board != "wpc" ? Board->SwitchState(k) : false;
+				if (now && !closed.count(k))
+					shut += " " + std::to_string(k);
+				if (now)
+					closed.insert(k);
+				else
+					closed.erase(k);
+			}
+			if (!shut.empty())
+				Note("switches" + shut);
 		}
 		for (auto& hold : W.Holders)
 		{
@@ -976,6 +1087,42 @@ namespace
 			PartState[show.first] = on;
 			if (auto p = Parts[show.second])
 				p->SpriteSet(on ? 1 : 0);
+		}
+	}
+
+	void MoveParts(float seconds) // drop targets, spinners, swinging parts
+	{
+		std::set<int> up, down;
+		for (auto& drop : W.Drops)
+		{
+			if (!up.count(drop.Up) && Board->TakeCoil(drop.Up))
+				up.insert(drop.Up);
+			if (drop.Down && !down.count(drop.Down) && Board->TakeCoil(drop.Down))
+				down.insert(drop.Down);
+		}
+		for (auto& drop : W.Drops)
+			if (up.count(drop.Up))
+				SetDrop(drop, false);
+			else if (down.count(drop.Down))
+				SetDrop(drop, true);
+		for (auto& spinner : W.Spinners)
+			if (spinner.Turns >= 1 && (spinner.In -= seconds) <= 0)
+			{
+				Board->Pulse(spinner.Number, 0.03);
+				Play("spinner");
+				spinner.Turns -= 1;
+				spinner.In = 0.06f + 0.10f / spinner.Turns;
+			}
+		for (auto& turn : W.Turns)
+		{
+			auto part = Parts[turn.Name];
+			int count = part && part->ListBitmap ? static_cast<int>(part->ListBitmap->size()) : 0;
+			if (count < 2)
+				continue;
+			turn.At = Clamp(turn.At + (Board->Coil(turn.Coil) ? seconds : -seconds) * 4, 0.0f, 1.0f);
+			int shown = static_cast<int>(turn.At * (count - 1) + 0.5f);
+			if (shown != turn.Shown)
+				part->SpriteSet(turn.Shown = shown);
 		}
 	}
 
@@ -1036,21 +1183,20 @@ namespace
 
 	void Flippers()
 	{
-		auto coils = Board->FlipperCoils();
-		uint8_t up = 0;
-		for (int k = 0; k < 4; k++) // power and hold coil each
-			if (coils >> (k * 2) & 3)
-				up |= 1 << k;
-		static const char* const places[] = {"lowerright", "lowerleft", "upperright", "upperleft"};
-		for (int k = 0; k < 4; k++)
+		for (auto& flipper : W.Flippers)
 		{
-			Board->FlipperButton(k * 2, up >> k & 1); // the end of stroke switch
-			auto name = W.FlipperNames.find(places[k]);
-			if (!((up ^ FlippersUp) >> k & 1) || name == W.FlipperNames.end() || !Parts[name->second])
+			bool up = Board->FlipperUp(flipper.first);
+			auto& was = FlippersUp[flipper.first];
+			if (up == was)
 				continue;
-			Parts[name->second]->Message(up >> k & 1 ? MessageCode::TFlipperExtend : MessageCode::TFlipperRetract, pb::time_now);
+			was = up;
+			auto part = Parts[flipper.second];
+			if (!part)
+				continue;
+			bool left = flipper.second.find("eft") != std::string::npos;
+			Board->EndOfStroke(left, flipper.first.compare(0, 5, "upper") == 0 || flipper.first == "coil12" || flipper.first == "coil13" || flipper.first == "coil14", up);
+			part->Message(up ? MessageCode::TFlipperExtend : MessageCode::TFlipperRetract, pb::time_now);
 		}
-		FlippersUp = up;
 	}
 
 	void ShowLights(std::vector<std::pair<int, TLight*>>& lights, std::vector<int>& shown, bool lamps, bool force)
@@ -1103,9 +1249,9 @@ namespace
 	long long PlayerScore(int player)
 	{
 		long long score = 0;
-		for (int k = 0; k < 6; k++)
+		for (int k = 0; k < W.ScoreBytes; k++)
 		{
-			auto two = Board->Peek(static_cast<uint16_t>(W.RamScore + player * 6 + k));
+			auto two = Board->Peek(static_cast<uint16_t>(W.RamScore + player * W.ScoreBytes + k));
 			score = score * 100 + (two >> 4) * 10 + (two & 15);
 		}
 		return score;
@@ -1115,7 +1261,8 @@ namespace
 	{
 		if (!W.RamInGame)
 			return;
-		Playing = Board->Peek(static_cast<uint16_t>(W.RamInGame)) == 1;
+		auto running = Board->Peek(W.RamInGame); // where that is the player's number itself, any
+		Playing = running == 1 || (running && W.RamInGame == W.RamPlayer);
 		int player = Clamp(static_cast<int>(Board->Peek(static_cast<uint16_t>(W.RamPlayer))), 1, 4);
 		int ball = Board->Peek(static_cast<uint16_t>(W.RamBall));
 		if (Playing)
@@ -1231,9 +1378,8 @@ namespace
 		Riders.clear();
 		for (auto& hold : W.Holders)
 			hold.second.Ball = nullptr;
-		for (int number = 11; number < 99; number++)
-			if (number % 10 >= 1 && number % 10 <= 8)
-				Board->Switch(number, false);
+		for (int number = 1; number <= Board->LastSwitch; number++)
+			Board->Switch(number, false);
 		for (auto number : W.Closed)
 			Board->Switch(number, true);
 		for (size_t k = 0; k < W.Trough.size(); k++)
@@ -1241,10 +1387,12 @@ namespace
 		if (W.MetalBall)
 			Board->Switch(W.MetalBall, !Trough.empty());
 		Board->PowerOn();
-		PassTime(24); // its tests, up to the attract mode
-		for (int k = 1; k <= 44; k++)
+		PassTime(Board->BootTime);
+		for (int k = 1; k <= Board->LastCoil; k++)
 			Board->TakeCoil(k);
-		Board->Speaker.PowerOn();
+		Board->RestartSound();
+		for (auto& drop : W.Drops)
+			SetDrop(drop, false);
 		Playing = WasPlaying = false;
 	}
 
@@ -1268,13 +1416,18 @@ bool romtable::Link(TPinballTable* table)
 	Clear();
 	if (!ReadWiring())
 		return false;
-	std::unique_ptr<Machine> board(new Machine());
+	auto board = Machine::Make(W.Board);
+	if (!board)
+	{
+		ftlog::Line("Machine: no such board: " + W.Board);
+		return false;
+	}
 	std::vector<std::string> sound;
 	for (auto& name : W.Sound)
 		sound.push_back(pb::make_path_name(name));
-	if (!board->Load(pb::make_path_name(W.Cpu)) || !board->Speaker.Load(sound))
+	if (!board->Load(pb::make_path_name(W.Cpu), pb::make_path_name(W.Display), sound))
 	{
-		std::string names = W.Cpu;
+		std::string names = W.Cpu + (W.Display.empty() ? "" : ", " + W.Display);
 		for (auto& name : W.Sound)
 			names += ", " + name;
 		ftlog::Line("Machine: ROM files are missing next to the table (" + names + "); it runs without its rules");
@@ -1296,7 +1449,7 @@ bool romtable::Link(TPinballTable* table)
 		auto number = std::atoi(name.c_str() + 1);
 		if (name[0] == 'F')
 			Flashers.emplace_back(number, light);
-		else if (name[0] == 'L' && number > 10 && number < 89)
+		else if (name[0] == 'L' && number > 0 && number < 99)
 			Lamps.emplace_back(number, light);
 	}
 	for (auto group : loader::sound_groups())
@@ -1352,7 +1505,7 @@ void romtable::Clear()
 	StartsLeft = 0;
 	StartIn = LampIn = DisplayIn = MissingFor = 0;
 	NudgeAge = 9;
-	FlippersUp = 0;
+	FlippersUp.clear();
 	ShownBall = ShownPlayer = ClockShown = -1;
 	ClockAt = 0;
 	Playing = WasPlaying = false;
@@ -1368,13 +1521,14 @@ void romtable::Frame(float seconds)
 	Magnets(seconds);
 	if (StartsLeft > 0 && (StartIn -= seconds) <= 0)
 	{
-		Board->Pulse(13, 0.1);
+		Board->Pulse(Board->StartSwitch, 0.1);
 		StartsLeft--;
 		StartIn = 1.0f;
 	}
 	RunBoard(seconds);
 	NudgeAge += seconds;
 	CoilsToParts();
+	MoveParts(seconds);
 	RunStore(seconds);
 	Flippers();
 	Balls(seconds);
@@ -1408,9 +1562,8 @@ bool romtable::Input(MessageCode code)
 	case MessageCode::RightFlipperInputReleased: side = 0; down = false; break;
 	default: return false;
 	}
-	// each button closes the lower and the upper flipper's switch; the program works the coils
-	Board->FlipperButton(side ? 3 : 1, down);
-	Board->FlipperButton(side ? 7 : 5, down);
+	// the program works the coils
+	Board->FlipperButton(side == 1, down);
 	return true;
 }
 
@@ -1421,7 +1574,7 @@ void romtable::Nudged()
 	// the plumb bob: it touches when a push follows the last one closely (APPROXIMATION). The program counts the warnings
 	if (NudgeAge < 0.6f)
 	{
-		Board->Pulse(14, 0.05);
+		Board->Pulse(Board->TiltSwitch, 0.05);
 		Note("tilt bob");
 	}
 	NudgeAge = 0;
@@ -1461,6 +1614,25 @@ bool romtable::Handle(MessageCode code, TPinballComponent* cmp)
 		Note("drained");
 		return true;
 	}
+	for (auto& drop : W.Drops)
+		if (drop.Name == name)
+		{
+			if (!drop.Fallen)
+				SetDrop(drop, true);
+			return true;
+		}
+	for (auto& captive : W.Captives)
+		if (captive.Name == name)
+		{
+			float fastest = 0; // of the ball that hit it: the nearest one
+			for (auto ball : Table->BallList)
+				if (ball->ActiveFlag && !ball->CollisionComp)
+					fastest = std::max(fastest, ball->Speed / Scale);
+			Board->Pulse(captive.Near, 0.06);
+			if (fastest > captive.Hard)
+				Board->Pulse(captive.Far, 0.06);
+			return true;
+		}
 	auto touch = W.Touches.find(name);
 	if (touch != W.Touches.end())
 		Board->Pulse(touch->second);
@@ -1478,17 +1650,11 @@ bool romtable::TableHandler(MessageCode code)
 		if (Playing || static_cast<int>(Trough.size()) < W.Balls - W.StoreStart) // the engine has taken the balls off the table
 			SwitchOn();
 		Table->PlayerCount = std::min(Table->PlayerCount, 4);
-		// free play: the coins fall in silence. Four make three credits
-		Board->Quiet = true;
-		for (int coin = 0; coin < (Table->PlayerCount > 3 ? 8 : 4); coin++)
-		{
-			Board->Cabinet(0, true);
-			RunBoard(0.08f);
-			Board->Cabinet(0, false);
-			RunBoard(0.4f);
-		}
+		Board->Quiet = true; // free play: the coins fall in silence
+		for (int coin = 0; coin < Table->PlayerCount * Board->CoinsAPlayer + 2; coin++)
+			Board->Coin();
 		Board->Quiet = false;
-		Board->Speaker.PowerOn();
+		Board->RestartSound();
 		StartsLeft = Table->PlayerCount;
 		StartIn = 0.5f;
 		ShownBall = ShownPlayer = -1;

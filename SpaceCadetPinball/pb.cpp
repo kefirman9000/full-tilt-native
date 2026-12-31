@@ -573,8 +573,8 @@ void pb::timed_frame(float timeDelta)
 		}
 	}
 
-	float deltaAngle[4]{};
-	int flipperSteps[4]{};
+	std::vector<float> deltaAngle(MainTable->FlipperList.size()); // The Simpsons Pinball Party has five
+	std::vector<int> flipperSteps(MainTable->FlipperList.size());
 	for (auto index = 0u; index < MainTable->FlipperList.size(); index++)
 	{
 		auto flipStep = MainTable->FlipperList[index]->GetFlipperStepAngle(timeDelta, &deltaAngle[index]) - 1;

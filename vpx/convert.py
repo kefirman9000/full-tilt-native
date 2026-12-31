@@ -46,12 +46,19 @@ class Converter(TableBuilder):
         self.script = '\n'.join(line.split("'")[0] for line in
                                 self.table.data['CODE'].decode('latin1').replace('\r\n', '\n').split('\n'))
         self.notes = collections.OrderedDict()
-        self.plan = []
+        self.plan, self.drops = [], set()
         self.wiring, self.lines, self.skipped, self.hands = None, [], set(), []
         if wiring:
             with open(wiring, encoding='utf-8') as f:
                 self.wiring = [line.split('#')[0].split() for line in f if line.split('#')[0].strip()]
+            names = {n.lower(): n for n in self.table.items}  # parts may be written in any case
+
+            def exact(word):
+                sign, name, tail = re.match(r'(-?)([^@]*)(.*)', word).groups()
+                return sign + (name if name in self.table.items else names.get(name.lower(), name)) + tail
+            self.wiring = [line[:1] + [exact(word) for word in line[1:]] for line in self.wiring]
             self.skipped = {name for line in self.wiring if line[0] == 'skip' for name in line[1:]}
+        self.drops = {line[1] for line in self.wiring or [] if line[0] == 'drop'}
         self.upper = self.upper_playfield()
         w, h = self.table.width, self.table.height
         self.look_at([[x, y, z] for x in (-20, w + 20) for y, z in ((0, 170), (0, 0), (h, 60))], (8, 14, 890, 1072),
@@ -63,7 +70,10 @@ class Converter(TableBuilder):
     # ---- what the file says about a part ----
 
     def upper_playfield(self):
-        """the surface that carries at least three rollovers above the ramps' feet, or None"""
+        """the wiring file's `upper NAME`, or the surface that carries at least three rollovers above the ramps' feet, or None"""
+        named = next((line[1] for line in self.wiring or [] if line[0] == 'upper'), None)
+        if named:
+            return self.table.items[named]
         stands = collections.Counter(i.text('SURF') for i in self.table.of_type('Trigger') if self.events(i.name))
         for name, count in stands.most_common():
             item = self.table.items.get(name)
@@ -191,11 +201,9 @@ class Converter(TableBuilder):
                 add(mesh)
 
         for item in t.of_type('HitTarget'):
-            if item.i('TVIS'):
-                box = self.target_box(item)
-                z = item.vec('VPOS')[2]
-                add(sides(box, z, z + item.vec('VSIZ')[2] * 1.4, **look(t, item)))
-                add(top(box, z + item.vec('VSIZ')[2] * 1.4, uv, **dict(look(t, item), texture=None)))
+            if item.i('TVIS') and item.name not in self.drops:
+                for mesh in self.target_meshes(item):
+                    add(mesh)
 
         for item in t.of_type('Bumper'):
             x, y = item.vec('VCEN')[:2]
@@ -212,8 +220,25 @@ class Converter(TableBuilder):
                 z = self.level(item)
                 path = np.array([[x, y - span], [x, y - span / 2], [x, y + span / 2], [x, y + span]])
                 add(tube(path, np.array([0.0, 9, 9, 0]) + z, 2, False, color=np.array([0.85, 0.85, 0.88]), metal=True))
+        for line in self.wiring or []:
+            if line[0] == 'ball':
+                add(self.steel_ball(float(line[2]), float(line[3])))
         clear.sort(key=lambda m: m.verts[:, 2].max())
         return solid + clear
+
+    @staticmethod
+    def steel_ball(x, y):
+        verts, tris, n = [], [], 16
+        for i in range(n + 1):
+            for k in range(2 * n):
+                a, b = np.pi * i / n, np.pi * k / n
+                out = np.array([np.sin(a) * np.cos(b), np.sin(a) * np.sin(b), np.cos(a)])
+                verts.append([x + BALL * out[0], y + BALL * out[1], BALL + BALL * out[2], *out, 0, 0])
+                if i < n:
+                    j = i * 2 * n
+                    m = (k + 1) % (2 * n)
+                    tris += [(j + k, j + m, j + 2 * n + m), (j + k, j + 2 * n + m, j + 2 * n + k)]
+        return Mesh(np.array(verts), tris, color=np.array([0.85, 0.86, 0.9]), metal=True)
 
     def ramp_mesh(self, item):
         t = self.table
@@ -234,6 +259,11 @@ class Converter(TableBuilder):
         for k in range(len(path) - 1):
             tris += [(2 * k, 2 * k + 1, 2 * k + 3), (2 * k, 2 * k + 3, 2 * k + 2)]
         return Mesh(np.array(verts), tris, **look(t, item))
+
+    def target_meshes(self, item):
+        box, z, style = self.target_box(item), item.vec('VPOS')[2], look(self.table, item)
+        high = z + item.vec('VSIZ')[2] * 1.4
+        return [sides(box, z, high, **style), top(box, high, lambda p: np.zeros((len(p), 2)), **dict(style, texture=None))]
 
     @staticmethod
     def target_box(item):
@@ -279,7 +309,7 @@ class Converter(TableBuilder):
         flippers = [i for i in t.of_type('Flipper') if self.is_flipper(i)]
         moving = {m for f in flippers for m, _ in turning.get(f.name, [])}
         self.hands = next((line[1:3] for line in self.wiring or [] if line[0] == 'hands'), [])
-        moving |= set(self.hands)
+        moving |= set(self.hands) | {line[2].split('@')[0] for line in self.wiring or [] if line[0] == 'turn'}
         self.low = max((i.vec('VCEN')[1] for i in flippers), default=t.height * 0.85)
         self.draw_table(moving)
         shot = Image.fromarray((np.clip(self.base.color, 0, 1) * 255).astype(np.uint8))
@@ -392,10 +422,11 @@ class Converter(TableBuilder):
         for kind in ('Surface', 'HitTarget', 'Bumper'):
             for item in t.of_type(kind):
                 number = self.switch(item.name)
-                if number is not None and item.name not in self.skipped:
+                if number is not None and item.name not in self.skipped and item.name not in self.drops:
                     out.append('touch %s %d' % (item.name, number))
         if self.upper is not None:
             out.append('level 1 %.0f' % self.upper.f('HTTP'))
+            out.append('floor 1 ' + ' '.join('%.0f %.0f' % tuple(p) for p in self.upper.outline(step=25)))
         out += self.lines
         surfaces = {}
         for item in t.of_type('Trigger'):
@@ -403,7 +434,7 @@ class Converter(TableBuilder):
             if number is not None and item.name not in self.skipped:
                 surfaces.setdefault(item.text('SURF'), []).append((number, *item.vec('VCEN')[:2]))
         for line in self.wiring:
-            if line[0] in ('skip', 'hands'):
+            if line[0] in ('skip', 'hands', 'upper', 'ball'):
                 continue
             if line[0] == 'way':  # way NAME least GOAL... : RAMP RAMP ...
                 at = line.index(':')
@@ -413,12 +444,12 @@ class Converter(TableBuilder):
                 for name in line[at + 1:]:
                     out += ['contact %s %d %.0f %.0f' % (line[1], *c) for c in surfaces.get(name.lstrip('-'), [])]
             else:
-                out.append(' '.join(line))
+                out.append(' '.join(line[:3] if line[0] == 'turn' else line))
         with open(os.path.join(self.out, self.stem + '.WIR'), 'w', encoding='utf-8') as f:
             f.write('\n'.join(out) + '\n')
 
     def copy_roms(self, source):
-        names = [n for line in self.wiring if line[0] in ('cpu', 'sound') for n in line[1:]]
+        names = [n for line in self.wiring if line[0] in ('cpu', 'display', 'sound') for n in line[1:]]
         with zipfile.ZipFile(source) as z:
             inside = {os.path.basename(n).lower(): n for n in z.namelist()}
             for name in names:
@@ -498,12 +529,37 @@ class Converter(TableBuilder):
                 if drawn and mask.any():
                     self.part(1002, '%s%d' % (letter, number), *self.pictures(color, self.base.depth, mask))
                     self.note('lamp' if letter == 'L' else 'flasher', str(number))
+        for number, name, on in re.findall(r'NFadeObjm?\s+(\d+)\s*,\s*(\w+)\s*,\s*"[^"]*"\s*,\s*"([^"]+)"', self.script, re.I):
+            item = next((i for n, i in self.table.items.items() if n.lower() == name.lower()), None)
+            texture = self.table.image(on)
+            if item is None or item.type != 'Primitive' or 'M3VN' not in item.rec or texture is None or int(number) > 98 or int(number) in lamps:
+                continue
+            mesh = primitive(self.table, item.name, texture=texture, opacity=1.0, color=np.ones(3) * 1.2)
+            frame = self.base.copy()
+            frame.depth = np.full_like(self.base.depth, 1e9)
+            frame.draw(mesh)
+            if not (frame.depth < 1e8).any():
+                self.note('lamp not in sight', item)
+                continue
+            self.part(1002, 'L%s' % number, *self.sprite([mesh], nudge=0.02))
+            self.note('lamp', number)
         print('lamps drawn')
 
     def moving_parts(self, metal):
         t = self.table
         for line in self.wiring:
-            if line[0] in ('wallon', 'walloff'):  # a diverter made from a flipper: a wall where it stands
+            if line[0] == 'turn':  # turn COIL PART@turn AXIS FROM TO: it swings while the coil is on
+                item, axis = t.items[line[2].split('@')[0]], {'rotx': 0, 'roty': 1, 'rotz': 2, 'objrotx': 6, 'objroty': 7, 'objrotz': 8}[line[3].lower()]
+                states = []
+                for k in range(8):
+                    item.rec['RTV%d' % axis] = struct.pack('<f', float(line[4]) + (float(line[5]) - float(line[4])) * k / 7)
+                    states.append(self.sprite([primitive(t, item.name, opacity=1.0)]))
+                self.part(1050, line[2], states=states)
+            if line[0] == 'ball':  # ball PART x y: a caught ball
+                x, y = float(line[2]), float(line[3])
+                self.part(1000, line[1], wall((*self.world([x, y]), 24 * SCALE)), attributes=(300, metal))
+                self.plan.append((line[1], circle(x, y, 24, 12), False))
+            if line[0] in ('wallon', 'walloff') and t.items[line[2].split('@')[0]].type == 'Flipper':  # a diverter made from a flipper: a wall where it stands
                 item = t.items[line[2].split('@')[0]]
                 a = np.radians(item.f('ANGE' if line[0] == 'wallon' else 'ANGS'))
                 x, y = item.vec('VCEN')[:2]
@@ -550,12 +606,13 @@ class Converter(TableBuilder):
                 continue
             area = abs(np.sum(poly[:, 0] * np.roll(poly[:, 1], -1) - np.roll(poly[:, 0], -1) * poly[:, 1])) / 2
             around = np.linalg.norm(poly - np.roll(poly, 1, 0), axis=1).sum()
-            if z1 - z0 < 2 and area / around > 12:
+            if abs(z1 - z0) <= 2 and min(z0, z1) > 28 and area / around > 12:  # lower ones are guides at the ball's middle
                 self.note('left out', item, 'a floor')
                 continue
             if height and item is not self.upper and z0 > 60 and z0 <= height + 20 <= z1 and self.on_upper(poly):
                 still(item, poly, metal, upper=True)
                 continue
+            z0, z1 = min(z0, z1), max(z0, z1)
             if z1 < 12 or z0 > 40:
                 self.note('left out', item, 'above or below the ball')
                 continue
@@ -595,10 +652,15 @@ class Converter(TableBuilder):
     def targets(self, metal, snd):
         touch = self.dat.kicker(401, 1.2, 402, 0, 406, snd['target'])
         for item in self.table.of_type('HitTarget'):
-            if item.vec('VPOS')[2] > 40:
-                self.note('left out', item, 'on an upper level')
+            box = self.target_box(item)
+            upper = item.vec('VPOS')[2] > 60 and self.upper is not None and self.on_upper(box)
+            if item.vec('VPOS')[2] > 40 and not upper:
+                self.note('left out', item, 'on another level')
                 continue
-            self.part(1000, item.name, wall(self.solid_wall(self.target_box(item))), attributes=(300, metal, 400, touch))
+            self.part(1000, item.name, wall(self.solid_wall(box)), attributes=(300, metal, 400, touch) + ((602, 1) if upper else ()))
+            self.plan.append((item.name, box, upper))
+            if item.name in self.drops:
+                self.part(1050, item.name + '@', *self.sprite([Mesh(m.verts, m.tris, m.color, m.texture, 1.0) for m in self.target_meshes(item)]))
             self.note('target', item)
 
     def holes(self, snd):
@@ -629,8 +691,9 @@ class Converter(TableBuilder):
         t = self.table
         x, y = item.vec('VCEN')[:2]
         z = self.level(item)
-        if z > 30:
-            self.note('left out', item, 'on an upper level')
+        upper = z > 30 and self.upper is not None and self.on_upper([[x, y]])
+        if z > 30 and not upper:
+            self.note('left out', item, 'on another level')
             return
         start, end = item.f('ANGS'), item.f('ANGE')
         states = []
@@ -652,7 +715,7 @@ class Converter(TableBuilder):
         s = 'l' if left else 'r'
         self.part(1003 if left else 1004, item.name, floats(800, *self.world([x, y]), item.f('BASR') * SCALE), floats(801, *tips[0]),
                   floats(802, *tips[1]), floats(803, 1.2), floats(804, 20.0), floats(805, 9.0),
-                  attributes=(300, self.dat.material(0.95, 0.70), 1100, snd['flipup_' + s], 1101, snd['flipdown_' + s]), states=states)
+                  attributes=(300, self.dat.material(0.95, 0.70), 1100, snd['flipup_' + s], 1101, snd['flipdown_' + s]) + ((602, 1) if upper else ()), states=states)
         self.note('flipper', item)
 
     def own_flipper(self, item, angle, z):
@@ -698,8 +761,13 @@ class Converter(TableBuilder):
             (1402, [(rx - 97, ry - 205), (rx + 128, ry - 305)]), (1403, [(rx - 82, ry - 153), (rx + 56, ry - 225)]),
             (1404, [(x - half, rest - 16), (x + half, rest - 16)]))])
         for item in t.of_type('Gate'):
+            layer = ()
             if self.level(item) > 30:
-                self.note('left out', item, 'on an upper level')
+                if self.upper is None or item.text('SURF') != self.upper.name:
+                    self.note('left out', item, 'on another level')
+                    continue
+                layer = (602, 1)
+            if item.name in self.skipped:
                 continue
             gx, gy = item.vec('VCEN')[:2]
             across, half_gate = np.radians(item.f('ROTA')), item.f('LGTH', 100) / 2
@@ -708,7 +776,8 @@ class Converter(TableBuilder):
                 self.note('left out', item, 'opens both ways')
                 continue
             self.part(1016, item.name, wall(self.world([np.array([gx, gy]) - step, np.array([gx, gy]) + step])[::-1]),
-                      attributes=(300, metal, 406, snd['gate']))
+                      attributes=(300, metal, 406, snd['gate'], *layer))
+            self.plan.append((item.name, [np.array([gx, gy]) - step, np.array([gx, gy]) + step], bool(layer)))
             self.note('gate', item)
 
     def draw_plan(self):

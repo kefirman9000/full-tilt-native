@@ -1,0 +1,73 @@
+# The Simpsons Pinball Party (Stern 2003), for the Visual Pinball table 4.0 and the ROM set simpprty: what the script does not say
+# plainly. The lines are explained in ../WIRING.md. Coils and switches are the machine's own numbers.
+board whitestar
+cpu spp-cpu.500
+display sppdispa.500
+sound spp101.u7 spp100.u17 spp100.u21 spp100.u36 spp100.u37
+ram 0309 0309 030a 1656 5
+flipper coil15 LeftFlipper
+flipper coil16 RightFlipper
+flipper coil12 TopLeftFlipper
+flipper coil13 TopRightFlipper
+flipper coil14 RightFlipper2
+upper Wall341
+
+balls 5
+trough 14 13 12 11 10
+serve 1 15
+lane 16
+launch 2 5200
+skip sw16 sw22 sw23
+
+# ramps
+mouth right_ramp 584 690 708 680
+way right_ramp 0 drop 0 1 700 : Ramp38 Ramp34 -Ramp41
+contact right_ramp 45 659 635
+contact right_ramp 46 597 101
+mouth left_ramp 206 660 300 600
+way left_ramp 0 hold vuk : Ramp19 Ramp14 Ramp6
+contact left_ramp 47 222 605
+mouth garage 357 287 487 287
+way garage 0 hold vuk : Ramp4 Ramp5
+contact garage 26 426 214
+turn 20 Gdoor@turn RotX 0 60
+walloff 20 sw48
+
+# up to the upper playfield
+hold vuk 55 68 102 60 6 drop 0 1 120 1
+mouth to_the_couch 218 146 270 64 1
+way to_the_couch 200 hold couch_top : Ramp13 Ramp11 -Ramp17 -Ramp9 -Ramp73
+contact to_the_couch 36 181 79
+hold couch_top 40 57 497 170 0 drop 0 1 100
+hold couch_mid 39 61 549 170 0 drop 0 1 100
+hold couch_bot 38 59 600 170 3 rail couch_out
+behind couch_top couch_mid
+behind couch_mid couch_bot
+way couch_out 200 drop 0 1 600 : -Ramp2
+hole tv 483 107 24 1
+rail tv 100 hold tv
+points tv 483 107 145 483 110 145
+hold tv 37 483 110 145 7 drop -0.4 0.9 400 1
+
+# off the upper playfield's lower edge: onto the wire ramp to the right inlane
+way upper_exit 250 drop 0 1 600 : -Ramp26 -Ramp1 -Ramp3 -Ramp55 -Ramp56
+contact upper_exit 25 309 507
+fall 1 rail upper_exit
+
+# saucers
+hole scratchy 875 1086 26
+rail scratchy 300 hold scratchy
+points scratchy 865 1080 0 875 1086 0
+hold scratchy 20 875 1086 0 5 kick -0.788 0.616 1600 0 0.05
+hole top_saucer 802 449 22
+rail top_saucer 300 hold top_saucer
+points top_saucer 795 440 0 802 449 0
+hold top_saucer 24 802 449 0 19 kick 0.985 0.174 600 0 0.05
+
+drop SW17 17 4 30
+drop SW18 18 4 30
+drop sw19 19 4 30
+spinner 21 780 707 882 707
+ball CaughtBall 749 735
+captive CaughtBall 23 22 1400
+turn 8 HHead@turn RotY 0 45
