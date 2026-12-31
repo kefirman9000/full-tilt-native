@@ -206,7 +206,7 @@ void options::InitPrimary()
 	{
 		Options.SidePanel = true;
 	}
-	// The see-through background, 0.19.2: before, it did nothing on converted tables
+	// The see-through background, 0.20.1: before, it did nothing on converted tables
 	if (settingsVersion < 3)
 	{
 		Options.TransparentTable = true;

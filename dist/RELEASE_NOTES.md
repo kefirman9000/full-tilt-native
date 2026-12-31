@@ -6,10 +6,21 @@
 
 **Game data is not included.** Copy your original game folders into `Put game files here` and start `FullTiltPinball.exe`: tables are found and sorted automatically.
 
-**New in 0.19.2: the background shows through around converted tables**
+**New in 0.20.1: the background shows through around converted tables**
 - Options > Graphics > Backdrop > Transparent table background did nothing on converted tables: they stood in a black box, and with
   the 1995 look the black had faint dots. Now the backdrop fills the whole window. The option is switched on once by this update.
 - Behind these tables the ambient glow takes its colours from the playfield.
+
+**New in 0.20.0: drop Visual Pinball tables in, and they stay up to date by themselves**
+- The launcher has a second screen, "Visual Pinball". Drag a table (.vpx), its ROM set or a whole pack (.zip) into the window: it is
+  converted on your computer and appears in the library. If a ROM set or another file is missing, the screen says which one.
+- "Read from a folder..." uses the tables and ROM sets in a folder of yours where they are. Nothing in it is copied or changed.
+- When a new version of Full Tilt converts a table better, it is made again by itself. New York, The Addams Family, Twilight Zone,
+  The Simpsons Pinball Party and Godzilla need their original .vpx (and ROM set) here once for that.
+- New: Cue Ball Wizard (Gottlieb, 1992), run by the machine's own program. No sound yet. It needs your own .vpx and ROM set
+  (`cueball.zip`).
+- Any other .vpx can be converted too; it plays with simple rules until its own rules or its machine are supported.
+- The converter (about 30 MB) is fetched once, when the first table is added. Your tables and ROM sets are never sent anywhere.
 
 **New in 0.19.1: fifteen balls**
 - Options > Ball, for every table: steel, softer and satin steel, two like Full Tilt's, gold, copper, eight ball, moon, lava, disco

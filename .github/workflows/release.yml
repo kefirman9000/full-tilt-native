@@ -38,6 +38,10 @@ jobs:
           cmake -S . -B build -A x64 -DCMAKE_WIN32_EXECUTABLE:BOOL=1 "-DFTN_VERSION=$version"
           cmake --build build --config Release
 
+      - name: Converter for Visual Pinball tables (its own Python, fetched by the launcher when it is needed)
+        shell: pwsh
+        run: ./launcher/pack_converter.ps1
+
       - name: Package
         id: pkg
         shell: pwsh
@@ -47,6 +51,8 @@ jobs:
           New-Item -ItemType Directory -Force -Path $out | Out-Null
           Copy-Item bin/Release/FullTiltPinball.exe, bin/Release/FullTiltEngine.exe, bin/Release/FullTiltUpdate.exe, bin/Release/SDL2.dll, bin/Release/SDL2_mixer.dll $out
           Copy-Item dist/README.txt $out
+          # The converter for Visual Pinball tables (launcher/vpx_tables.cpp runs it): one file, as the updater takes only files
+          Copy-Item FullTiltTables.pyz $out
           # Epic Pinball build tools (no game code): the launcher's "Compile Epic Pinball tables" button runs them
           New-Item -ItemType Directory -Force -Path "$out/epic/tools/seeds", "$out/epic/runtime", "$out/epic/sdk/lib/x64" | Out-Null
           Copy-Item epic/README.md "$out/epic"
@@ -80,4 +86,4 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "${{ steps.pkg.outputs.version }}" "${{ steps.pkg.outputs.zip }}" --title "Full Tilt Native ${{ steps.pkg.outputs.version }}" --notes-file dist/RELEASE_NOTES.md --target "$env:GITHUB_SHA"
+          gh release create "${{ steps.pkg.outputs.version }}" "${{ steps.pkg.outputs.zip }}" FullTiltConverter.zip --title "Full Tilt Native ${{ steps.pkg.outputs.version }}" --notes-file dist/RELEASE_NOTES.md --target "$env:GITHUB_SHA"

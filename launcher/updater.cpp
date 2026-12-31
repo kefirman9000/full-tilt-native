@@ -215,6 +215,24 @@ namespace updater
 #endif
 	}
 
+	std::string Download(const std::string& url, const fs::path& file, const std::function<void(float)>& progress)
+	{
+#ifdef _WIN32
+		std::string data, error;
+		if (!HttpGet(url, data, error, progress))
+			return error.empty() ? "no answer" : error;
+		std::ofstream out(file, std::ios::binary);
+		out.write(data.data(), static_cast<std::streamsize>(data.size()));
+		out.close();
+		return out ? "" : "could not write " + file.filename().string();
+#else
+		(void)url;
+		(void)file;
+		(void)progress;
+		return "downloads are Windows only";
+#endif
+	}
+
 	std::string ReplaceFiles(const fs::path& source, const fs::path& appDir)
 	{
 		std::error_code ec;

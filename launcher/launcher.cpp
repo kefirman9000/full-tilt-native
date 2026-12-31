@@ -8,6 +8,7 @@
 #include "imgui_impl_sdl.h"
 #include "imgui_impl_sdlrenderer.h"
 #include "updater.h"
+#include "vpx_tables.h"
 #include "../SpaceCadetPinball/ft_log.h"
 
 #include <algorithm>
@@ -29,6 +30,8 @@
 #ifdef _WIN32
 #define NOMINMAX
 #include <windows.h>
+#include <commdlg.h>
+#include <shobjidl.h>
 #else
 #include <unistd.h>
 #include <sys/wait.h>
@@ -124,6 +127,7 @@ static const KnownTable KnownTables[] =
 	{"ADDAMS.DAT", "AddamsFamily", "The Addams Family", "Bally 1992", "Playable - the machine's own program", true, 80},
 	{"TWILIGHT.DAT", "TwilightZone", "Twilight Zone", "Bally 1993", "Playable - the machine's own program", true, 90},
 	{"GODZILLA.DAT", "Godzilla", "Godzilla", "Sega 1998", "Playable - the machine's own program", true, 97},
+	{"CUEBALL.DAT", "CueBallWizard", "Cue Ball Wizard", "Gottlieb 1992", "Playable - the machine's own program, no sound yet", true, 98},
 	{"SIMPSONS.DAT", "SimpsonsPinballParty", "The Simpsons Pinball Party", "Stern 2003", "Playable - the machine's own program", true, 95},
 	{"PINBALL.DAT", "SpaceCadetWindows", "3D Pinball Space Cadet", "Windows XP Pinball", "Playable - full original rules", false, 45},
 };
@@ -825,7 +829,7 @@ static std::string ConvertedAt(const fs::path& dat)
 
 // New York's program comes with the updater, its picture and sounds only with NewYork-table.zip: say so when they are
 // from before the steel front bar (0.15.2) or the rolling ball (0.15.4), the first conversion with this sound
-static const char* const OldFilesStatus = "Older table files: get NewYork-table.zip";
+static const char* const OldFilesStatus = "Older version - drop its .vpx in once";
 
 // Converted before the classic side panel (0.18.5)
 static bool OldConversion(const Table& t)
@@ -841,7 +845,8 @@ static bool OldNewYork(const Table& t)
 	return Upper(t.Data) == "NEWYORK.DAT" && t.DataFound && !fs::exists(t.Folder / "Sound" / "NY_ROLL.WAV", ec);
 }
 
-static int ImportGameFiles(const fs::path& dropDir, const fs::path& tablesDir, std::string& report)
+// made: dropDir holds tables the launcher had converted just now (vpx_tables.h)
+static int ImportGameFiles(const fs::path& dropDir, const fs::path& tablesDir, std::string& report, bool made = false)
 {
 	std::error_code ec;
 	fs::create_directories(dropDir, ec);
@@ -849,12 +854,13 @@ static int ImportGameFiles(const fs::path& dropDir, const fs::path& tablesDir, s
 	// a converted table's zip put straight into the tables folder: taken as if it were in the right place
 	std::vector<fs::path> strays;
 	for (auto& entry : fs::directory_iterator(tablesDir, ec))
-		if (entry.is_regular_file(ec) && Upper(entry.path().extension().string()) == ".ZIP")
+		if (!made && entry.is_regular_file(ec) && Upper(entry.path().extension().string()) == ".ZIP")
 			strays.push_back(entry.path());
 	for (auto& zip : strays)
 		if (!fs::exists(dropDir / zip.filename(), ec))
 			fs::rename(zip, dropDir / zip.filename(), ec);
-	UnpackTables(dropDir);
+	if (!made)
+		UnpackTables(dropDir);
 	// Several copies of a converted table, from several conversions: the newest one counts
 	std::map<std::string, fs::path> newest;
 	for (auto it = fs::recursive_directory_iterator(dropDir, fs::directory_options::skip_permission_denied, ec);
@@ -916,9 +922,11 @@ static int ImportGameFiles(const fs::path& dropDir, const fs::path& tablesDir, s
 		auto targetDat = target / dat.filename();
 		// made by the converters in vpx/: a newer conversion has the same size, and its sounds replace the old ones
 		auto wiring = FindFileCI(dat.parent_path(), stem + ".WIR"); // a table run by its machine's ROM (romtable.cpp)
-		bool converted = datName == "NEWYORK.DAT" || datName == "ADDAMS.DAT" || !wiring.empty();
+		bool converted = made || datName == "NEWYORK.DAT" || datName == "ADDAMS.DAT" || !wiring.empty();
 		if (converted && newest[datName] != dat)
 			continue;
+		if (!made && converted && vpxtables::Removed(datName))
+			continue; // the user removed it; the copy here stays unused
 		if (converted && fs::exists(targetDat, ec) && ConvertedAt(targetDat) > ConvertedAt(dat))
 			continue; // the library has a newer one
 		std::string roms; // the machine's ROM files, by the names its wiring gives them
@@ -979,6 +987,74 @@ static int ImportGameFiles(const fs::path& dropDir, const fs::path& tablesDir, s
 	return imported;
 }
 
+
+// Takes a table out of the library. Music the user put there is kept, in a folder the library does not show.
+static void RemoveTable(const fs::path& tablesDir, const std::string& dat)
+{
+	std::error_code ec;
+	std::vector<fs::path> folders;
+	for (auto& entry : fs::directory_iterator(tablesDir, ec))
+		if (entry.is_directory(ec) && entry.path().filename().string()[0] != '_' && Upper(ReadTable(entry.path()).Data) == Upper(dat))
+			folders.push_back(entry.path());
+	for (auto& folder : folders)
+	{
+		bool music = false;
+		for (auto& entry : fs::directory_iterator(folder / "Music", ec))
+			music |= entry.path().filename() != "README.txt";
+		if (music)
+		{
+			auto kept = tablesDir / ("_" + folder.filename().string() + " (removed)");
+			for (int n = 2; fs::exists(kept, ec); n++)
+				kept = tablesDir / ("_" + folder.filename().string() + " (removed " + std::to_string(n) + ")");
+			fs::rename(folder, kept, ec);
+		}
+		else
+			fs::remove_all(folder, ec);
+		ftlog::Line("Removed table " + folder.filename().string() + (ec ? ": " + ec.message() : ""));
+	}
+}
+
+// Tables converted from the user's own .vpx files go into the library, over their older version
+static int ImportConverted(const fs::path& tablesDir, std::string& report)
+{
+	std::error_code ec;
+	std::vector<fs::path> made;
+	for (auto& entry : fs::directory_iterator(vpxtables::Ready(), ec))
+		if (entry.is_directory(ec))
+			made.push_back(entry.path());
+	int count = 0;
+	for (auto& folder : made)
+	{
+		auto dat = folder.filename().string() + ".DAT";
+		std::ifstream in(folder / "replaces.txt"); // converted with simple rules before, under this name
+		std::string before;
+		if (in >> before)
+			RemoveTable(tablesDir, before + ".DAT");
+		in.close();
+		vpxtables::SetRemoved(dat, false);
+		if (fs::exists(folder / "table.ini", ec))
+		{
+			auto target = tablesDir / folder.filename();
+			fs::create_directories(target, ec);
+			fs::copy_file(folder / "table.ini", target / "table.ini", fs::copy_options::skip_existing, ec);
+		}
+		std::string name;
+		if (ImportGameFiles(folder, tablesDir, name, true))
+		{
+			count++;
+			if (fs::exists(folder / "table.ini", ec)) // a table of no known name brings its own
+				name = ReadTable(tablesDir / folder.filename()).Name;
+			report += (report.empty() ? "" : ", ") + name;
+		}
+		// kept when it could not be copied: the next start tries again
+		bool there = false;
+		for (auto& entry : fs::directory_iterator(tablesDir, ec))
+			there |= entry.is_directory(ec) && fs::exists(entry.path() / dat, ec) && ConvertedAt(entry.path() / dat) >= ConvertedAt(folder / dat);
+		if (there)
+			fs::remove_all(folder, ec);
+	}
+	return count;
+}
 
 // Every table gets a Music folder for CD-audio replacement files (see the README written into it)
 static void EnsureMusicFolder(const fs::path& tableFolder, const std::string& tableName)
@@ -1061,6 +1137,302 @@ static void OpenFolder(const fs::path& folder)
 #endif
 }
 
+
+// ---- The "Visual Pinball" screen: the user's tables and ROM sets, what is missing, what was converted ----
+
+#ifdef _WIN32
+static std::vector<fs::path> ChooseFiles(SDL_Window*)
+{
+	std::vector<fs::path> files;
+	std::vector<wchar_t> names(1 << 16);
+	OPENFILENAMEW ask{};
+	ask.lStructSize = sizeof ask;
+	ask.hwndOwner = GetActiveWindow();
+	ask.lpstrFilter = L"Tables, backglasses and ROM sets\0*.vpx;*.directb2s;*.zip\0All files\0*.*\0";
+	ask.lpstrFile = names.data();
+	ask.nMaxFile = static_cast<DWORD>(names.size());
+	ask.lpstrTitle = L"Add Visual Pinball tables and ROM sets";
+	ask.Flags = OFN_EXPLORER | OFN_ALLOWMULTISELECT | OFN_FILEMUSTEXIST | OFN_HIDEREADONLY | OFN_NOCHANGEDIR;
+	if (!GetOpenFileNameW(&ask))
+		return files;
+	// one file: its path; several: the folder, then each name
+	fs::path folder = names.data();
+	for (auto at = names.data() + wcslen(names.data()) + 1; *at; at += wcslen(at) + 1)
+		files.push_back(folder / at);
+	if (files.empty())
+		files.push_back(folder);
+	return files;
+}
+#endif
+
+#ifdef _WIN32
+static fs::path ChooseFolder()
+{
+	fs::path chosen;
+	bool started = SUCCEEDED(CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED));
+	IFileOpenDialog* dialog = nullptr;
+	if (SUCCEEDED(CoCreateInstance(CLSID_FileOpenDialog, nullptr, CLSCTX_INPROC_SERVER, IID_PPV_ARGS(&dialog))))
+	{
+		dialog->SetOptions(FOS_PICKFOLDERS | FOS_FORCEFILESYSTEM | FOS_PATHMUSTEXIST);
+		dialog->SetTitle(L"A folder with your tables or ROM sets");
+		IShellItem* item = nullptr;
+		if (SUCCEEDED(dialog->Show(GetActiveWindow())) && SUCCEEDED(dialog->GetResult(&item)))
+		{
+			PWSTR path = nullptr;
+			if (SUCCEEDED(item->GetDisplayName(SIGDN_FILESYSPATH, &path)))
+			{
+				chosen = path;
+				CoTaskMemFree(path);
+			}
+			item->Release();
+		}
+		dialog->Release();
+	}
+	if (started)
+		CoUninitialize();
+	return chosen;
+}
+#endif
+
+struct VpxAction
+{
+	std::string play;   // the .DAT to start
+	std::string remove; // the table to take out, and whether its card goes too
+	bool card = false;
+};
+
+static VpxAction DrawVpxScreen(SDL_Window* window, const std::vector<Table>& tables, ImVec2 at, ImVec2 size, float ui)
+{
+	VpxAction action;
+	(void)window;
+	const float round = 12 * ui, inner = 16 * ui;
+	auto* draw = ImGui::GetWindowDrawList();
+
+	// ---- where to drop ----
+	const float dropH = 78 * ui;
+	ImGui::SetCursorPos(at);
+	auto p = ImGui::GetCursorScreenPos();
+	ImVec2 q{p.x + size.x, p.y + dropH};
+	draw->AddRectFilled(p, q, look::U32(look::Panel), round);
+	for (float x = p.x + round; x < q.x - round; x += 14 * ui) // a dashed frame: things go in here
+		for (float y : {p.y, q.y})
+			draw->AddLine({x, y}, {std::min(x + 8 * ui, q.x - round), y}, look::U32(look::Gold, 0.55f), 1.5f * ui);
+	for (float y = p.y + round; y < q.y - round; y += 14 * ui)
+		for (float x : {p.x, q.x})
+			draw->AddLine({x, y}, {x, std::min(y + 8 * ui, q.y - round)}, look::U32(look::Gold, 0.55f), 1.5f * ui);
+#ifdef _WIN32
+	const char* chooseLabel = "Choose files...";
+#else
+	const char* chooseLabel = "Open folder";
+#endif
+	const char* folderLabel = "Read from a folder...";
+	float bw = ButtonWidth(chooseLabel);
+#ifdef _WIN32
+	bw += ButtonWidth(folderLabel) + 8 * ui;
+#else
+	(void)folderLabel; // drop the folder on the window
+#endif
+	float words = size.x - bw - inner * 3;
+	draw->AddText(look::Bold, look::Bold->FontSize, {p.x + inner, p.y + 18 * ui}, look::U32(look::Text),
+	              look::Fit(look::Bold, "Drag Visual Pinball tables and ROM sets into this window", words).c_str());
+	draw->AddText(look::Small, look::Small->FontSize, {p.x + inner, p.y + 18 * ui + look::Bold->FontSize + 8 * ui}, look::U32(look::Muted),
+	              look::Fit(look::Small, "Tables (.vpx), backglasses (.directb2s), ROM sets (.zip) or a whole pack as a .zip. They stay on this computer.", words).c_str());
+	ImGui::SetCursorPos({at.x + size.x - bw - inner, at.y + (dropH - ImGui::GetFrameHeight()) / 2});
+	if (look::Primary(chooseLabel))
+	{
+#ifdef _WIN32
+		auto files = ChooseFiles(window);
+		if (!files.empty())
+			vpxtables::Take(files);
+	}
+	ImGui::SameLine(0, 8 * ui);
+	if (ImGui::Button(folderLabel))
+	{
+		auto folder = ChooseFolder();
+		if (!folder.empty())
+			vpxtables::AddFolder(folder);
+#else
+		std::error_code ec;
+		fs::create_directories(vpxtables::Home(), ec);
+		OpenFolder(vpxtables::Home());
+#endif
+	}
+
+	// ---- the tables ----
+	float top = at.y + dropH + 14 * ui;
+	ImGui::SetCursorPos({at.x, top});
+	ImGui::BeginChild("vpx tables", {size.x, std::max(80 * ui, at.y + size.y - top)}, false);
+	draw = ImGui::GetWindowDrawList();
+	const float wide = ImGui::GetContentRegionAvail().x - (ImGui::GetScrollMaxY() > 0 ? 6 * ui : 0);
+	static std::string asking; // the table to remove
+	bool openAsk = false;
+	auto folders = vpxtables::Folders();
+	for (size_t n = 0; n < folders.size(); n++)
+	{
+		ImGui::PushID(static_cast<int>(1000 + n));
+		ImGui::PushFont(look::Small);
+		float stopW = ButtonWidth("Stop");
+		ImGui::AlignTextToFramePadding();
+		ImGui::TextDisabled("%s", look::Fit(look::Small, "Reads from:  " + folders[n], wide - stopW - 20 * ui).c_str());
+		ImGui::SameLine(wide - stopW);
+		if (ImGui::Button("Stop"))
+			vpxtables::DropFolder(folders[n]);
+		if (ImGui::IsItemHovered())
+			ImGui::SetTooltip("Stop reading from this folder. Nothing in it is changed; tables already converted stay.");
+		ImGui::PopFont();
+		ImGui::PopID();
+	}
+	if (vpxtables::Rows.empty() && vpxtables::Others.empty())
+	{
+		ImGui::Dummy({1, 24 * ui});
+		ImGui::PushTextWrapPos(wide);
+		if (!vpxtables::Busy())
+			ImGui::TextDisabled("Nothing here yet. Drop in a table: it is converted by itself and appears in your library. If it needs a "
+			                    "ROM set or another file, it says so here. When Full Tilt's converter gets better, your tables are made "
+			                    "again by themselves; scores stay.");
+		ImGui::PopTextWrapPos();
+	}
+	for (size_t n = 0; n < vpxtables::Rows.size(); n++)
+	{
+		auto& row = vpxtables::Rows[n];
+		ImGui::PushID(static_cast<int>(n));
+		const char* label = "Waiting";
+		ImVec4 color = look::Muted;
+		if (row.state == "done") { label = "Ready"; color = look::Green; }
+		else if (row.state == "converting") { label = "Converting"; color = look::Gold; }
+		else if (row.state == "missing") { label = "Something is missing"; color = look::Amber; }
+		else if (row.state == "failed") { label = "Failed"; color = look::Red; }
+		else if (row.state == "kept") label = "No original here";
+		else if (row.state == "offered") label = "In your folder";
+
+		bool inLibrary = false;
+		for (auto& t : tables)
+			inLibrary |= t.DataFound && !row.id.empty() && Upper(t.Data) == Upper(row.id) + ".DAT";
+		bool canAgain = !row.id.empty() && !row.vpx.empty() && (row.state == "done" || row.state == "failed");
+		bool offered = row.state == "offered"; // to be converted when the user says so
+		const char* lastLabel = offered ? "Convert" : "Remove";
+		float buttons = ButtonWidth(lastLabel) + (canAgain ? ButtonWidth("Convert again") + 8 * ui : 0) + (inLibrary ? ButtonWidth("Play") + 8 * ui : 0);
+		float textW = wide - inner * 2 - buttons - 20 * ui;
+		auto message = look::Small->CalcTextSizeA(look::Small->FontSize, FLT_MAX, textW, row.message.c_str());
+		float high = 14 * ui + look::Bold->FontSize + 6 * ui + look::Small->FontSize + 5 * ui + message.y + 14 * ui;
+		auto start = ImGui::GetCursorPos();
+		auto a = ImGui::GetCursorScreenPos();
+		ImVec2 b{a.x + wide, a.y + high};
+		draw->AddRectFilled(a, b, look::U32(look::Card), round);
+		draw->AddRect(a, b, look::U32(row.state == "missing" || row.state == "failed" ? color : look::Line, row.state == "missing" ? 0.6f : 1), round);
+		float x = a.x + inner, y = a.y + 14 * ui;
+		auto title = look::Fit(look::Bold, row.title, textW);
+		draw->AddText(look::Bold, look::Bold->FontSize, {x, y}, look::U32(look::Text), title.c_str());
+		float after = look::Bold->CalcTextSizeA(look::Bold->FontSize, FLT_MAX, 0, title.c_str()).x + 12 * ui;
+		if (after + 60 * ui < textW)
+			draw->AddText(look::Small, look::Small->FontSize, {x + after, y + look::Bold->FontSize - look::Small->FontSize - 1 * ui}, look::U32(look::Muted),
+			              look::Fit(look::Small, row.maker, textW - after).c_str());
+		y += look::Bold->FontSize + 6 * ui;
+		float r = look::Small->FontSize * 0.2f;
+		draw->AddCircleFilled({x + r, y + look::Small->FontSize * 0.55f}, r, look::U32(color));
+		draw->AddText(look::Small, look::Small->FontSize, {x + r * 2 + 6 * ui, y}, look::U32(color), label);
+		float used = r * 2 + 6 * ui + look::Small->CalcTextSizeA(look::Small->FontSize, FLT_MAX, 0, label).x + 14 * ui;
+		if (!row.vpx.empty() && used + 40 * ui < textW)
+			draw->AddText(look::Small, look::Small->FontSize, {x + used, y}, look::U32(look::Muted, 0.8f),
+			              look::Fit(look::Small, row.vpx + (row.rom.empty() || row.state == "missing" ? "" : "  +  " + row.rom), textW - used).c_str());
+		y += look::Small->FontSize + 5 * ui;
+		draw->AddText(look::Small, look::Small->FontSize, {x, y}, look::U32(row.state == "missing" || row.state == "failed" ? look::Text : look::Muted),
+		              row.message.c_str(), nullptr, textW);
+
+		float bx = start.x + wide - inner - buttons, by = start.y + (high - ImGui::GetFrameHeight()) / 2;
+		if (inLibrary)
+		{
+			ImGui::SetCursorPos({bx, by});
+			if (look::Primary("Play"))
+				action.play = row.id + ".DAT";
+			bx += ButtonWidth("Play") + 8 * ui;
+		}
+		if (canAgain)
+		{
+			ImGui::SetCursorPos({bx, by});
+			if (ImGui::Button("Convert again"))
+				vpxtables::Again(row.id);
+			bx += ButtonWidth("Convert again") + 8 * ui;
+		}
+		ImGui::SetCursorPos({bx, by});
+		bool last = ImGui::Button(lastLabel);
+		if (last && offered)
+			vpxtables::Again(row.id);
+		else if (last)
+		{
+			asking = row.id.empty() ? "" : row.id;
+			openAsk = !asking.empty();
+			if (asking.empty()) // no table at all: only its file can be taken away, by hand
+				OpenFolder(vpxtables::Home());
+		}
+		ImGui::SetCursorPos({start.x, start.y + high + 10 * ui});
+		ImGui::PopID();
+	}
+	if (!vpxtables::Others.empty())
+	{
+		ImGui::Dummy({1, 4 * ui});
+		ImGui::TextUnformatted("Other files");
+		ImGui::PushFont(look::Small);
+		ImGui::PushTextWrapPos(wide);
+		for (auto& other : vpxtables::Others)
+			ImGui::TextDisabled("%s: %s", other.name.c_str(), other.message.c_str());
+		ImGui::PopTextWrapPos();
+		ImGui::PopFont();
+	}
+#ifdef _WIN32
+	ImGui::Dummy({1, 4 * ui});
+	if (ImGui::Button("Open the folder with these files"))
+	{
+		std::error_code ec;
+		fs::create_directories(vpxtables::Home(), ec);
+		OpenFolder(vpxtables::Home());
+	}
+#endif
+	if (openAsk)
+		ImGui::OpenPopup("remove table");
+	if (ImGui::BeginPopup("remove table"))
+	{
+		const vpxtables::Row* row = nullptr;
+		for (auto& r : vpxtables::Rows)
+			if (r.id == asking)
+				row = &r;
+		if (!row)
+			ImGui::CloseCurrentPopup();
+		else
+		{
+			ImGui::PushFont(look::Bold);
+			ImGui::Text("Remove %s?", row->title.c_str());
+			ImGui::PopFont();
+			ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + 420 * ui);
+			ImGui::TextDisabled("The copies Full Tilt keeps are deleted. Your own files elsewhere, ROM sets and scores stay.");
+			ImGui::PopTextWrapPos();
+			ImGui::Dummy({1, 2 * ui});
+			if (ImGui::Button("Remove it from the library"))
+			{
+				action.remove = row->id;
+				action.card = true;
+				ImGui::CloseCurrentPopup();
+			}
+			if (!row->vpx.empty() && row->where.empty())
+			{
+				ImGui::SameLine();
+				if (ImGui::Button("Only the .vpx, keep playing"))
+				{
+					action.remove = row->id;
+					ImGui::CloseCurrentPopup();
+				}
+				if (ImGui::IsItemHovered())
+					ImGui::SetTooltip("Saves space. The table stays as it is and gets no newer versions.");
+			}
+			ImGui::SameLine();
+			if (ImGui::Button("Cancel"))
+				ImGui::CloseCurrentPopup();
+		}
+		ImGui::EndPopup();
+	}
+	ImGui::EndChild();
+	return action;
+}
 
 // True once the game started from the launcher has closed (then the launcher window comes back)
 static bool GameJustClosed()
@@ -1368,6 +1740,7 @@ static std::string MakeProblemReport(const fs::path& basePath, const std::vector
 		for (auto& t : tables)
 			info << "  " << t.Name << " (" << t.Data << ") - " << (t.DataFound ? "data found" : "DATA MISSING") << " - " << t.Status << "\n";
 	}
+	fs::copy_file(vpxtables::Home() / "_data" / "state.txt", folder / "visual pinball tables.txt", fs::copy_options::overwrite_existing, ec);
 	auto zip = basePath / "FullTiltReport.zip";
 	fs::remove(zip, ec);
 #ifdef _WIN32
@@ -1536,7 +1909,7 @@ int main(int argc, char** argv)
 		for (auto& t : tables)
 			for (auto& k : KnownTables)
 				if (Upper(t.Data) == k.Dat)
-					t.Status = OldNewYork(t) ? OldFilesStatus : OldConversion(t) ? std::string("Older table files: get the new ") + k.Folder + ".zip" : k.Status; // status follows the program version, not the table.ini written at import
+					t.Status = OldNewYork(t) ? OldFilesStatus : OldConversion(t) ? OldFilesStatus : k.Status; // status follows the program version, not the table.ini written at import
 		std::sort(tables.begin(), tables.end(), [](const Table& a, const Table& b)
 		{
 			return a.Order != b.Order ? a.Order < b.Order : a.Name < b.Name;
@@ -1575,6 +1948,7 @@ int main(int argc, char** argv)
 		std::string found;
 		AdoptOldImports(tablesDir);
 		int count = ImportGameFiles(dropDir, tablesDir, found);
+		count += ImportConverted(tablesDir, found);
 		importReport = count ? "Added: " + found : "";
 		loadTables();
 		ftlog::Line("Tables: " + std::to_string(tables.size()) + (count ? ", imported " + found : ""));
@@ -1582,7 +1956,10 @@ int main(int argc, char** argv)
 			if (!t.DataFound)
 				ftlog::Line("Table " + t.Name + " is missing " + t.Data);
 	};
+	vpxtables::Init(basePath);
 	scan();
+	if (vpxtables::HasFiles() && vpxtables::ConverterReady())
+		vpxtables::Check(); // a newer Full Tilt may convert them better
 
 	IMGUI_CHECKVERSION();
 	ImGui::CreateContext();
@@ -1597,6 +1974,11 @@ int main(int argc, char** argv)
 	bool running = true;
 	bool updateLater = false, restartLater = false, askedForUpdates = false;
 	bool cleaned = false;
+	bool vpxScreen = commandLine.find("--vpx") != std::string::npos; // which of the two screens is shown
+	bool tablesWaiting = false;                                      // converted while a table was played
+	std::vector<fs::path> dropped;
+	if (auto test = getenv("FTN_DROP")) // development: a file or folder, as if it were dropped on the window
+		dropped.push_back(fs::u8path(test));
 	while (running)
 	{
 		SDL_Event event;
@@ -1607,10 +1989,48 @@ int main(int argc, char** argv)
 				running = false;
 			if (event.type == SDL_KEYDOWN && event.key.keysym.sym == SDLK_ESCAPE)
 				running = false;
+			if (event.type == SDL_DROPFILE)
+			{
+				dropped.push_back(fs::u8path(event.drop.file));
+				SDL_free(event.drop.file);
+			}
 			// Back from a game: refresh the high scores shown on the cards
 			if (event.type == SDL_WINDOWEVENT &&
 				(event.window.event == SDL_WINDOWEVENT_FOCUS_GAINED || event.window.event == SDL_WINDOWEVENT_RESTORED))
 				LoadHighScores(tables);
+		}
+		if (!dropped.empty())
+		{
+			vpxScreen = true;
+			vpxtables::Take(dropped);
+			dropped.clear();
+		}
+		switch (vpxtables::Poll())
+		{
+		case vpxtables::News::GameFiles:
+			for (auto& k : KnownTables) // dropped in again on purpose
+				vpxtables::SetRemoved(k.Dat, false);
+			scan();
+			if (importReport.empty())
+				importReport = "Nothing new in it: those tables are in your library already, or it holds none.";
+			vpxScreen = false;
+			break;
+		case vpxtables::News::Tables:
+			tablesWaiting = true;
+			break;
+		default:
+			break;
+		}
+		if (tablesWaiting && !RunningGame)
+		{
+			tablesWaiting = false;
+			std::string found;
+			if (ImportConverted(tablesDir, found))
+			{
+				importReport = "Ready to play: " + found;
+				ftlog::Line("Converted " + found);
+				loadTables();
+			}
 		}
 		if (GameJustClosed())
 		{
@@ -1672,14 +2092,43 @@ int main(int argc, char** argv)
 		ImGui::SetCursorPos({pad, 14 * ui});
 		ImGui::PushFont(look::Title);
 		ImGui::TextColored(look::Gold, "FULL TILT!");
-		ImGui::SameLine(0, 10 * ui);
-		ImGui::TextUnformatted("PINBALL");
+		if (w >= 900 * ui) // else the two screens' names need the room
+		{
+			ImGui::SameLine(0, 10 * ui);
+			ImGui::TextUnformatted("PINBALL");
+		}
+		ImGui::SameLine(0, 34 * ui);
+		float tabX = ImGui::GetCursorPosX();
 		ImGui::PopFont();
+		ImGui::NewLine();
+		ImGui::SetCursorPosY(14 * ui + look::Title->FontSize + ImGui::GetStyle().ItemSpacing.y);
 		ImGui::SetCursorPosX(pad);
 		ImGui::PushFont(look::Small);
 		ImGui::TextDisabled("Table library  \xC2\xB7  %d table%s", static_cast<int>(tables.size() - hiddenCount),
 		                    tables.size() - hiddenCount == 1 ? "" : "s");
 		ImGui::PopFont();
+		for (int n = 0; n < 2; n++)
+		{
+			// the two screens
+			const char* name = n ? "Visual Pinball" : "Tables";
+			bool here = vpxScreen == (n == 1);
+			auto size = look::Bold->CalcTextSizeA(look::Bold->FontSize, FLT_MAX, 0, name);
+			ImGui::SetCursorPos({tabX, 0});
+			auto p = ImGui::GetCursorScreenPos();
+			if (ImGui::InvisibleButton(name, {size.x + 28 * ui, headerH - 3 * ui}))
+				vpxScreen = n == 1;
+			bool lit = ImGui::IsItemHovered() || ImGui::IsItemFocused();
+			draw->AddText(look::Bold, look::Bold->FontSize, {p.x + 14 * ui, p.y + (headerH - size.y) / 2},
+			              look::U32(here || lit ? look::Text : look::Muted), name);
+			if (here)
+				draw->AddRectFilled({p.x + 8 * ui, p.y + headerH - 6 * ui}, {p.x + size.x + 20 * ui, p.y + headerH}, look::U32(look::Gold), 2 * ui);
+			bool asks = false;
+			for (auto& row : vpxtables::Rows)
+				asks |= n == 1 && row.state == "missing";
+			if (asks) // it waits for a file of the user's
+				draw->AddCircleFilled({p.x + size.x + 20 * ui, p.y + (headerH - size.y) / 2 + 3 * ui}, 4 * ui, look::U32(look::Amber));
+			tabX += size.x + 28 * ui;
+		}
 		{
 			// Right side: add games (the drop folder and scanning), more (building, problems, updates)
 			const char* addLabel = "+  Add games";
@@ -1707,10 +2156,12 @@ int main(int argc, char** argv)
 			{
 				ImGui::PushFont(look::Small);
 				ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + 380 * ui);
-				ImGui::TextDisabled("Copy your game folders into the drop folder, then scan. They get sorted into the library.");
+				ImGui::TextDisabled("Drag a game's folder or a Visual Pinball table into this window. Or copy game folders into the drop folder, then scan.");
 				ImGui::PopTextWrapPos();
 				ImGui::PopFont();
 				ImGui::Separator();
+				if (ImGui::MenuItem("Visual Pinball tables and ROM sets"))
+					vpxScreen = true;
 				if (ImGui::MenuItem("Open the \"Put game files here\" folder"))
 					OpenFolder(dropDir);
 				if (ImGui::MenuItem("Scan for new game files"))
@@ -1786,7 +2237,7 @@ int main(int argc, char** argv)
 		{
 			auto update = updater::Get();
 			ImVec4 color = look::Muted;
-			std::string text = "Click a table to play. Right-click it to move or hide it.";
+			std::string text = vpxScreen ? "Your Visual Pinball tables. They are kept up to date by themselves." : "Click a table to play. Right-click it to move or hide it.";
 			float progress = -1;
 			const char *yes = nullptr, *no = nullptr; // the buttons
 			std::function<void()> onYes, onNo;
@@ -1851,6 +2302,28 @@ int main(int argc, char** argv)
 				text = epicbuild::status;
 				no = "Close";
 				onNo = []() { epicbuild::status.clear(); };
+			}
+			else if (vpxtables::Busy() && (vpxScreen || !vpxtables::Rows.empty() || vpxtables::Progress() >= 0) && vpxtables::Step() != "")
+			{
+				color = look::Gold;
+				progress = vpxtables::Progress();
+				text = vpxtables::Step();
+				if (progress >= 0)
+					text += "  " + std::to_string(static_cast<int>(progress * 100 + 0.5f)) + "%   You can go on playing.";
+			}
+			else if (!vpxtables::Problem.empty())
+			{
+				color = look::Red;
+				text = vpxtables::Problem;
+				no = "Close";
+				onNo = []() { vpxtables::Problem.clear(); };
+			}
+			else if (vpxScreen && !vpxtables::ConverterReady())
+			{
+				color = look::Gold;
+				text = "The converter is fetched once, by itself, when you add the first table (about 30 MB).";
+				yes = vpxtables::HasFiles() ? "Get it now" : nullptr;
+				onYes = []() { vpxtables::GetConverter(); };
 			}
 			else if (update.state == updater::State::Available && !updateLater)
 			{
@@ -1942,6 +2415,42 @@ int main(int argc, char** argv)
 
 		// ---- The cards ----------------------------------------------------------------------------------------
 		const float footerH = 40 * ui;
+		auto play = [&](const Table& t)
+		{
+			int wx, wy, ww, wh;
+			SDL_GetWindowPosition(window, &wx, &wy);
+			SDL_GetWindowSize(window, &ww, &wh);
+			message = Launch(gameExe, t, std::to_string(wx) + "," + std::to_string(wy) + "," + std::to_string(ww) + "," +
+			                 std::to_string(wh));
+			if (!message.empty())
+				ftlog::Line("Launch failed: " + message);
+			if (message.empty())
+				SDL_HideWindow(window); // one window: the table takes this spot until it closes
+		};
+		if (vpxScreen)
+		{
+			float from = barY + barH + 12 * ui;
+			auto wish = DrawVpxScreen(window, tables, {pad, from}, {contentW, h - footerH - from - 12 * ui}, ui);
+			if (!wish.play.empty())
+				for (auto& t : tables)
+					if (Upper(t.Data) == Upper(wish.play))
+					{
+						play(t);
+						break;
+					}
+			if (!wish.remove.empty())
+			{
+				if (wish.card)
+				{
+					RemoveTable(tablesDir, wish.remove + ".DAT");
+					vpxtables::SetRemoved(wish.remove + ".DAT", true);
+					loadTables();
+				}
+				vpxtables::Forget(wish.remove);
+			}
+		}
+		else
+		{ // the library, up to the footer
 		std::vector<size_t> shown;
 		for (size_t i = 0; i < tables.size(); i++)
 			if (!tables[i].Hidden || showHidden)
@@ -1961,7 +2470,7 @@ int main(int argc, char** argv)
 			ImGui::SetCursorPosX((w - tw) / 2);
 			ImGui::TextUnformatted("No tables yet");
 			ImGui::PopFont();
-			const char* how = "Click \"+ Add games\", copy your game folders into the folder it opens, then scan.";
+			const char* how = "Drag a game's folder or a Visual Pinball table into this window, or click \"+ Add games\".";
 			ImGui::SetCursorPosX((w - ImGui::CalcTextSize(how).x) / 2);
 			ImGui::TextDisabled("%s", how);
 		}
@@ -2135,17 +2644,7 @@ int main(int argc, char** argv)
 					ImGui::SetTooltip("High score %s %s", WithCommas(t.HighScore).c_str(), t.HighScoreName.c_str());
 			}
 			if (clicked)
-			{
-				int wx, wy, ww, wh;
-				SDL_GetWindowPosition(window, &wx, &wy);
-				SDL_GetWindowSize(window, &ww, &wh);
-				message = Launch(gameExe, t, std::to_string(wx) + "," + std::to_string(wy) + "," + std::to_string(ww) + "," +
-				                 std::to_string(wh));
-				if (!message.empty())
-					ftlog::Line("Launch failed: " + message);
-				if (message.empty())
-					SDL_HideWindow(window); // one window: the table takes this spot until it closes
-			}
+				play(t);
 			ImGui::PopID();
 		}
 		// room below the last row so a scrolled library ends cleanly
@@ -2177,6 +2676,8 @@ int main(int argc, char** argv)
 			}
 			SaveLibraryPrefs(tablesDir, tables);
 		}
+
+		} // the library
 
 		// ---- Footer: the keys, the version -------------------------------------------------------------------
 		float footerY = h - footerH;
@@ -2240,6 +2741,7 @@ int main(int argc, char** argv)
 		SDL_RenderPresent(renderer);
 	}
 
+	vpxtables::Stop();
 	ImGui_ImplSDLRenderer_Shutdown();
 	ImGui_ImplSDL2_Shutdown();
 	ImGui::DestroyContext();

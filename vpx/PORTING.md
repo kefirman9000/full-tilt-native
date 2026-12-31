@@ -4,6 +4,14 @@ New York (Gottlieb 1976) is the worked example. Everything here was learned from
 The Addams Family (Bally 1992) is the example of a table whose rules are in a ROM. Expect the shared code to need changes
 for the next table, and add to this file.
 
+## The table's entry in recipes.py
+The launcher converts the user's own .vpx files with `library.py` (shipped as FullTiltTables.pyz) and does it again when the
+converter changes. A new table needs an entry in `recipes.py`, with the same id and .DAT name as in `KnownTables` in
+`launcher/launcher.cpp`. The version is a hash of the code a table uses, so every change to `convert.py` or `builder.py` makes
+the users' computers convert their tables again (a minute each): put changes together. A converter must work from a zip:
+read files that come with it through `library.source()`, never by a path next to `__file__`.
+Try it: `python3 vpx/library.py SOME_FOLDER`, with the files in `SOME_FOLDER/VPX tables`.
+
 ## Rules that are not negotiable
 1. **Translate, never invent.** The rules come from the table's script, routine by routine; name the script's routine in
    the C++ comment. What the script does not say is marked `APPROXIMATION` or `TODO`, in the code and in the README.
