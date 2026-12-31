@@ -46,6 +46,14 @@ pre-DCS sound; others need another board. Learned the hard way:
    conversion needs the new name too) and a guide text in `table_guide.cpp`.
 7. Check (below), then the README's list of differences and the release notes.
 
+## Converting by itself (trial)
+`python3 vpx/convert.py TABLE.vpx OUT` converts a table with nothing set by hand and writes `VPXTABLE.DAT`, `picture.png` and
+`convert.txt` (what was used, what was left out and why). Tried on Twilight Zone (2016) and The Simpsons Pinball Party: the
+picture, walls, rubbers, targets, bumpers, rollovers, flippers, plunger and some holes come out, and the engine plays them with its
+generic rules (`--table VPXTABLE.DAT --selftest 120`). Not done: lamps, ramps and subways as ways for the ball, upper levels,
+moving toys, the display, the ROM. The scripts name most of the wiring in the same way: `SolCallback(n)`, `NFadeL n, light`,
+`vpmTimer.PulseSw n`, `Controller.Switch(n)`, `InitKicker part, switch, direction, force`.
+
 ## Numbers that carry over
 | What | Value |
 |---|---|
