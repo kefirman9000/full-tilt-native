@@ -7,7 +7,7 @@
 
 namespace vpxtables
 {
-	struct Row { std::string id, title, maker, state, message, vpx, rom; }; // state: see library.py
+	struct Row { std::string id, title, maker, state, message, vpx, rom, where; }; // state: see library.py
 	struct Other { std::string name, message; };
 
 	extern std::vector<Row> Rows;     // the tables
@@ -25,6 +25,9 @@ namespace vpxtables
 	void Check();                     // look at the files, convert what needs it
 	void Again(const std::string& id);
 	void Forget(const std::string& id); // delete the kept .vpx
+	std::vector<std::string> Folders(); // the user's own folders to read from; nothing in them is copied or changed
+	void AddFolder(const std::filesystem::path& folder);
+	void DropFolder(const std::string& folder);
 	void GetConverter();              // download it, then Check
 
 	enum class News { None, GameFiles, Tables }; // files for "Put game files here" came in; tables are ready

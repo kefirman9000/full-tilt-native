@@ -6,6 +6,15 @@
 
 **Game data is not included.** Copy your original game folders into `Put game files here` and start `FullTiltPinball.exe`: tables are found and sorted automatically.
 
+**New in 0.20.0: drop Visual Pinball tables in, and they stay up to date by themselves**
+- The launcher has a second screen, "Visual Pinball". Drag a table (.vpx), its ROM set or a whole pack (.zip) into the window: it is
+  converted on your computer and appears in the library. If a ROM set or another file is missing, the screen says which one.
+- "Read from a folder..." uses the tables and ROM sets in a folder of yours where they are. Nothing in it is copied or changed.
+- When a new version of Full Tilt converts a table better, it is made again by itself. New York, The Addams Family, Twilight Zone,
+  The Simpsons Pinball Party and Godzilla need their original .vpx (and ROM set) here once for that.
+- Any other .vpx can be converted too; it plays with simple rules until its own rules or its machine are supported.
+- The converter (about 30 MB) is fetched once, when the first table is added. Your tables and ROM sets are never sent anywhere.
+
 **New in 0.19.0: Godzilla (Sega, 1998)**
 - Converted from its Visual Pinball table and run by the machine's own program: its display, sound, lamps and rules, one to
   four players. The ramp to the flying saucer's spiral, the tower with its bridge, the hole that keeps the ball for two

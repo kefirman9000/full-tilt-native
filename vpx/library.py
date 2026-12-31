@@ -2,11 +2,13 @@
 new or was made by an older converter. The launcher's "Visual Pinball" screen runs it and shows what it writes.
 
     python3 library.py BASE_FOLDER [--again ID]     look at the files, convert what needs it (ID: also when up to date)
-    python3 library.py BASE_FOLDER --forget ID      delete the kept .vpx of a table
+    python3 library.py BASE_FOLDER --forget ID      delete the kept .vpx of a table; one in the user's folders stays, but is left alone
 
 BASE_FOLDER/VPX tables/            the user's tables, backglasses and ROM sets (the launcher copies dropped files here)
 BASE_FOLDER/VPX tables/_data/      state.txt (for the launcher), library.json (what was converted from what, by which
                                    version of the converter), ready/ID (finished tables, the launcher moves them to tables/)
+BASE_FOLDER/VPX tables/_data/folders.txt   folders of the user's to read from as well, one a line: nothing in them is copied
+                                   or changed. Tables of ours are converted from there by themselves, others when asked to.
 Files in "Put game files here" are used too: they are copied, never changed. Nothing is sent anywhere.
 """
 import difflib
@@ -99,8 +101,15 @@ class Library:
                 self.known = json.load(f)
         except (OSError, ValueError):
             self.known = {}
-        for part in ('files', 'taken', 'made'):  # what each file is; zips already unpacked; what was converted
+        # what each file is; what is in a zip; zips already unpacked; what was converted; tables in the user's folders
+        # that were asked for (True) or removed (False)
+        for part in ('files', 'zips', 'taken', 'made', 'wanted'):
             self.known.setdefault(part, {})
+        try:
+            with open(os.path.join(self.data, 'folders.txt'), encoding='utf-8') as f:
+                self.folders = [line.strip() for line in f if line.strip()]
+        except OSError:
+            self.folders = []
         self.rows, self.others, self.progress = [], [], None
 
     def save(self):
@@ -119,7 +128,7 @@ class Library:
     def tell(self):
         """state.txt. T: a table (id, title, maker, state, message, vpx, ROM set); F: another file (name, message); P: progress"""
         lines = ['P\t%.3f\t%s' % self.progress] if self.progress else []
-        lines += ['\t'.join(['T'] + [clean(row.get(k, '')) for k in ('id', 'title', 'maker', 'state', 'message', 'vpx', 'rom')])
+        lines += ['\t'.join(['T'] + [clean(row.get(k, '')) for k in ('id', 'title', 'maker', 'state', 'message', 'vpx', 'rom', 'where')])
                   for row in self.rows]
         lines += ['\t'.join(['F', clean(name), clean(message)]) for name, message in self.others]
         self.write('state.txt', '\n'.join(lines + ['END', '']))
@@ -191,13 +200,27 @@ class Library:
     def look(self):
         """what the files are: self.tables [(path, info)], self.roms {file: (where, member)}, self.glasses, self.sets"""
         self.tables, self.roms, self.glasses, self.sets, self.others = [], {}, [], {}, []
-        fresh = {}
-        for path in self.files(self.home):
-            name, low = os.path.relpath(path, self.home), path.lower()
+        fresh, zips = {}, {}
+        wanted = {n.lower() for r in RECIPES for n in roms_of(r)}
+        paths = list(self.files(self.home))
+        for folder in self.folders:
+            if os.path.isdir(folder):
+                paths += [p for p in self.files(folder) if not p.startswith(self.base + os.sep)]
+            else:
+                self.others.append((folder, 'This folder can not be reached right now.'))
+        for path in dict.fromkeys(paths):
+            ours, low = path.startswith(self.home + os.sep), path.lower()
+            name = os.path.relpath(path, self.home) if ours else path
+            if not ours and not low.endswith(('.vpx', '.directb2s', '.zip')) and os.path.basename(low) not in wanted:
+                continue
+            try:
+                mark = stamp(path)
+            except OSError:
+                continue
             if low.endswith('.vpx'):
                 before = self.known['files'].get(name, {})
-                if before.get('stamp') != stamp(path):
-                    before = {'stamp': stamp(path), 'added': time.time()}
+                if before.get('stamp') != mark:
+                    before = {'stamp': mark, 'added': time.time()}
                     try:
                         script, title = script_and_name(path)
                         plain = '\n'.join(line.split("'")[0] for line in script.replace('\r\n', '\n').split('\n'))
@@ -212,12 +235,18 @@ class Library:
             elif low.endswith('.directb2s'):
                 self.glasses.append(path)
             elif low.endswith('.zip'):
-                try:
-                    with zipfile.ZipFile(path) as z:
-                        members = [i.filename for i in z.infolist() if not i.is_dir()]
-                except (OSError, zipfile.BadZipFile):
-                    self.others.append((name, 'This zip is damaged or was not copied fully. Drop it in again.'))
-                    continue
+                members = self.known['zips'].get(path, {})
+                if members.get('stamp') != mark:
+                    try:
+                        with zipfile.ZipFile(path) as z:
+                            names = [i.filename for i in z.infolist() if not i.is_dir()]
+                    except (OSError, zipfile.BadZipFile):
+                        if ours:
+                            self.others.append((name, 'This zip is damaged or was not copied fully. Drop it in again.'))
+                        continue
+                    # from a folder with every ROM set there is, only what a table here can use
+                    members = {'stamp': mark, 'names': names if ours else [n for n in names if os.path.basename(n).lower() in wanted]}
+                zips[path], members = members, members['names']
                 self.sets[path] = {os.path.basename(m).lower() for m in members}
                 for m in members:
                     self.roms.setdefault(os.path.basename(m).lower(), (path, m))
@@ -227,7 +256,7 @@ class Library:
                 self.others.append((name, 'Unpack it first, then drop in what was inside.'))
             else:
                 self.roms.setdefault(os.path.basename(low), (path, None))
-        self.known['files'] = fresh
+        self.known['files'], self.known['zips'] = fresh, zips
 
     def installed(self, name):
         for folder in [os.path.join(self.ready, name)] + [os.path.join(self.base, 'tables', f) for f in self.table_folders]:
@@ -259,18 +288,21 @@ class Library:
             self.table_folders = []
         self.rows, by_id, used = [], {}, set()
         for path, info in sorted(self.tables, key=lambda t: -t[1]['added']):
-            name = os.path.relpath(path, self.home)
+            ours = path.startswith(self.home + os.sep)
+            name = os.path.relpath(path, self.home) if ours else path
             stem = os.path.splitext(os.path.basename(name))[0]
             if info.get('broken'):
                 self.rows.append(dict(id='', title=stem, state='failed', vpx=name, path=path, message='Not a Visual Pinball X table, or not copied fully.'))
                 continue
             recipe = next((r for r in RECIPES if any(re.fullmatch(r['script'], g, re.I) for g in info['games'])), None)
-            row = dict(recipe=recipe, path=path, vpx=name, info=info, message='')
+            row = dict(recipe=recipe, path=path, vpx=name if ours else os.path.basename(path), info=info, message='', where='' if ours else 'folder')
             if recipe:
                 row.update(id=recipe['id'], title=recipe['title'], maker=recipe['maker'], rom='')
             else:
                 row.update(id=self.generic_id(stem, info), title=clean(re.sub(r'_', ' ', stem)), maker='Visual Pinball table')
             if row['id'] in by_id:
+                if not ours:
+                    continue
                 self.others.append((name, 'Another version of %s. The one added last is used: %s' % (row['title'], by_id[row['id']]['vpx'])))
                 continue
             by_id[row['id']] = row
@@ -282,7 +314,7 @@ class Library:
                                       message='In your library. Drop its .vpx%s here once and it stays up to date by itself.' %
                                       (' and ROM set (%s.zip)' % recipe['rom'] if recipe.get('rom') else '')))
         for path, inside in self.sets.items():
-            if path in used:
+            if path in used or not path.startswith(self.home + os.sep):
                 continue
             name = os.path.relpath(path, self.home)
             fits = [r for r in RECIPES if any(n.lower() in inside for n in roms_of(r))]
@@ -292,10 +324,13 @@ class Library:
                 self.others.append((name, 'Not a ROM set, and not needed.'))
             elif not fits:
                 self.others.append((name, 'Not used by any of these tables.'))
-        self.rows.sort(key=lambda r: r['title'].lower())
+        self.rows.sort(key=lambda r: (r['state'] == 'offered', r['title'].lower()))
 
     def check(self, row, used):
         recipe = row['recipe']
+        if row['where'] and not self.known['wanted'].get(row['id'], recipe is not None):
+            row.update(state='offered', message='In your folder, not converted.' + ('' if recipe else ' It would play with simple rules only.'))
+            return
         inputs = [row['info']['stamp']]
         if recipe and recipe.get('second') == 'b2s':
             glass = max(self.glasses, default=None, key=lambda g: difflib.SequenceMatcher(None, os.path.basename(g).lower(), row['vpx'].lower()).ratio())
@@ -430,6 +465,7 @@ class Library:
         self.take_in()
         if again:
             self.known['made'].pop(again, None)
+            self.known['wanted'][again] = True
         self.look()
         self.sort_out()
         self.save()
@@ -446,7 +482,9 @@ class Library:
         self.look()
         self.sort_out()
         for row in self.rows:
-            if row['id'] == name and row.get('path'):
+            if row['id'] == name and row.get('where'):
+                self.known['wanted'][name] = False
+            elif row['id'] == name and row.get('path'):
                 os.remove(row['path'])
                 self.known['files'].pop(row['vpx'], None)
         self.known['made'].pop(name, None)

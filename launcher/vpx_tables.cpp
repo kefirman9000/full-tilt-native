@@ -80,9 +80,58 @@ namespace vpxtables
 		return {};
 	}
 
+	static fs::path FolderList() { return Home() / "_data" / "folders.txt"; }
+
+	std::vector<std::string> Folders()
+	{
+		std::vector<std::string> list;
+		std::ifstream in(FolderList(), std::ios::binary);
+		for (std::string line; std::getline(in, line);)
+			if (!line.empty())
+				list.push_back(line);
+		return list;
+	}
+
+	static void WriteFolders(const std::vector<std::string>& list)
+	{
+		std::error_code ec;
+		fs::create_directories(FolderList().parent_path(), ec);
+		std::ofstream out(FolderList(), std::ios::binary);
+		for (auto& folder : list)
+			out << folder << "\n";
+	}
+
+	// only the list; AddFolder looks at it too
+	static void Remember(const fs::path& folder)
+	{
+		auto list = Folders();
+		auto name = folder.u8string();
+		if (std::find(list.begin(), list.end(), name) != list.end())
+			return;
+		list.push_back(name);
+		WriteFolders(list);
+	}
+
+	void AddFolder(const fs::path& folder)
+	{
+		Problem.clear();
+		Remember(folder);
+		Check();
+	}
+
+	void DropFolder(const std::string& folder)
+	{
+		auto list = Folders();
+		list.erase(std::remove(list.begin(), list.end(), folder), list.end());
+		WriteFolders(list);
+		Check();
+	}
+
 	bool HasFiles()
 	{
 		std::error_code ec;
+		if (!Folders().empty())
+			return true;
 		for (auto& entry : fs::directory_iterator(Home(), ec))
 			if (entry.path().filename() != "_data" && entry.path().filename() != "README.txt")
 				return true;
@@ -122,9 +171,9 @@ namespace vpxtables
 			std::stringstream words(line);
 			for (std::string word; std::getline(words, word, '\t');)
 				w.push_back(word);
-			w.resize(8);
+			w.resize(9);
 			if (w[0] == "T")
-				rows.push_back({w[1], w[2], w[3], w[4], w[5], w[6], w[7]});
+				rows.push_back({w[1], w[2], w[3], w[4], w[5], w[6], w[7], w[8]});
 			else if (w[0] == "F")
 				others.push_back({w[1], w[2]});
 			else if (w[0] == "P")
@@ -336,7 +385,12 @@ namespace vpxtables
 					if (end == ".vpx" || end == ".directb2s" || end == ".zip")
 						ours.push_back(it->path());
 				}
-				if (table || (!game && !ours.empty()))
+				if (ours.size() > 12 && (table || !game))
+				{
+					Remember(path); // someone's whole collection: read where it is, not copied
+					gotTables = true;
+				}
+				else if (table || (!game && !ours.empty()))
 				{
 					for (auto& file : ours)
 						Copy(file, Home());

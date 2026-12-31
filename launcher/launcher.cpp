@@ -31,6 +31,7 @@
 #define NOMINMAX
 #include <windows.h>
 #include <commdlg.h>
+#include <shobjidl.h>
 #else
 #include <unistd.h>
 #include <sys/wait.h>
@@ -1036,7 +1037,14 @@ static int ImportConverted(const fs::path& tablesDir, std::string& report)
 			fs::create_directories(target, ec);
 			fs::copy_file(folder / "table.ini", target / "table.ini", fs::copy_options::skip_existing, ec);
 		}
-		count += ImportGameFiles(folder, tablesDir, report, true);
+		std::string name;
+		if (ImportGameFiles(folder, tablesDir, name, true))
+		{
+			count++;
+			if (fs::exists(folder / "table.ini", ec)) // a table of no known name brings its own
+				name = ReadTable(tablesDir / folder.filename()).Name;
+			report += (report.empty() ? "" : ", ") + name;
+		}
 		// kept when it could not be copied: the next start tries again
 		bool there = false;
 		for (auto& entry : fs::directory_iterator(tablesDir, ec))
@@ -1156,6 +1164,35 @@ static std::vector<fs::path> ChooseFiles(SDL_Window*)
 }
 #endif
 
+#ifdef _WIN32
+static fs::path ChooseFolder()
+{
+	fs::path chosen;
+	bool started = SUCCEEDED(CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED));
+	IFileOpenDialog* dialog = nullptr;
+	if (SUCCEEDED(CoCreateInstance(CLSID_FileOpenDialog, nullptr, CLSCTX_INPROC_SERVER, IID_PPV_ARGS(&dialog))))
+	{
+		dialog->SetOptions(FOS_PICKFOLDERS | FOS_FORCEFILESYSTEM | FOS_PATHMUSTEXIST);
+		dialog->SetTitle(L"A folder with your tables or ROM sets");
+		IShellItem* item = nullptr;
+		if (SUCCEEDED(dialog->Show(GetActiveWindow())) && SUCCEEDED(dialog->GetResult(&item)))
+		{
+			PWSTR path = nullptr;
+			if (SUCCEEDED(item->GetDisplayName(SIGDN_FILESYSPATH, &path)))
+			{
+				chosen = path;
+				CoTaskMemFree(path);
+			}
+			item->Release();
+		}
+		dialog->Release();
+	}
+	if (started)
+		CoUninitialize();
+	return chosen;
+}
+#endif
+
 struct VpxAction
 {
 	std::string play;   // the .DAT to start
@@ -1187,7 +1224,13 @@ static VpxAction DrawVpxScreen(SDL_Window* window, const std::vector<Table>& tab
 #else
 	const char* chooseLabel = "Open folder";
 #endif
+	const char* folderLabel = "Read from a folder...";
 	float bw = ButtonWidth(chooseLabel);
+#ifdef _WIN32
+	bw += ButtonWidth(folderLabel) + 8 * ui;
+#else
+	(void)folderLabel; // drop the folder on the window
+#endif
 	float words = size.x - bw - inner * 3;
 	draw->AddText(look::Bold, look::Bold->FontSize, {p.x + inner, p.y + 18 * ui}, look::U32(look::Text),
 	              look::Fit(look::Bold, "Drag Visual Pinball tables and ROM sets into this window", words).c_str());
@@ -1200,6 +1243,13 @@ static VpxAction DrawVpxScreen(SDL_Window* window, const std::vector<Table>& tab
 		auto files = ChooseFiles(window);
 		if (!files.empty())
 			vpxtables::Take(files);
+	}
+	ImGui::SameLine(0, 8 * ui);
+	if (ImGui::Button(folderLabel))
+	{
+		auto folder = ChooseFolder();
+		if (!folder.empty())
+			vpxtables::AddFolder(folder);
 #else
 		std::error_code ec;
 		fs::create_directories(vpxtables::Home(), ec);
@@ -1215,6 +1265,22 @@ static VpxAction DrawVpxScreen(SDL_Window* window, const std::vector<Table>& tab
 	const float wide = ImGui::GetContentRegionAvail().x - (ImGui::GetScrollMaxY() > 0 ? 6 * ui : 0);
 	static std::string asking; // the table to remove
 	bool openAsk = false;
+	auto folders = vpxtables::Folders();
+	for (size_t n = 0; n < folders.size(); n++)
+	{
+		ImGui::PushID(static_cast<int>(1000 + n));
+		ImGui::PushFont(look::Small);
+		float stopW = ButtonWidth("Stop");
+		ImGui::AlignTextToFramePadding();
+		ImGui::TextDisabled("%s", look::Fit(look::Small, "Reads from:  " + folders[n], wide - stopW - 20 * ui).c_str());
+		ImGui::SameLine(wide - stopW);
+		if (ImGui::Button("Stop"))
+			vpxtables::DropFolder(folders[n]);
+		if (ImGui::IsItemHovered())
+			ImGui::SetTooltip("Stop reading from this folder. Nothing in it is changed; tables already converted stay.");
+		ImGui::PopFont();
+		ImGui::PopID();
+	}
 	if (vpxtables::Rows.empty() && vpxtables::Others.empty())
 	{
 		ImGui::Dummy({1, 24 * ui});
@@ -1236,12 +1302,15 @@ static VpxAction DrawVpxScreen(SDL_Window* window, const std::vector<Table>& tab
 		else if (row.state == "missing") { label = "Something is missing"; color = look::Amber; }
 		else if (row.state == "failed") { label = "Failed"; color = look::Red; }
 		else if (row.state == "kept") label = "No original here";
+		else if (row.state == "offered") label = "In your folder";
 
 		bool inLibrary = false;
 		for (auto& t : tables)
 			inLibrary |= t.DataFound && !row.id.empty() && Upper(t.Data) == Upper(row.id) + ".DAT";
 		bool canAgain = !row.id.empty() && !row.vpx.empty() && (row.state == "done" || row.state == "failed");
-		float buttons = ButtonWidth("Remove") + (canAgain ? ButtonWidth("Convert again") + 8 * ui : 0) + (inLibrary ? ButtonWidth("Play") + 8 * ui : 0);
+		bool offered = row.state == "offered"; // to be converted when the user says so
+		const char* lastLabel = offered ? "Convert" : "Remove";
+		float buttons = ButtonWidth(lastLabel) + (canAgain ? ButtonWidth("Convert again") + 8 * ui : 0) + (inLibrary ? ButtonWidth("Play") + 8 * ui : 0);
 		float textW = wide - inner * 2 - buttons - 20 * ui;
 		auto message = look::Small->CalcTextSizeA(look::Small->FontSize, FLT_MAX, textW, row.message.c_str());
 		float high = 14 * ui + look::Bold->FontSize + 6 * ui + look::Small->FontSize + 5 * ui + message.y + 14 * ui;
@@ -1285,7 +1354,10 @@ static VpxAction DrawVpxScreen(SDL_Window* window, const std::vector<Table>& tab
 			bx += ButtonWidth("Convert again") + 8 * ui;
 		}
 		ImGui::SetCursorPos({bx, by});
-		if (ImGui::Button("Remove"))
+		bool last = ImGui::Button(lastLabel);
+		if (last && offered)
+			vpxtables::Again(row.id);
+		else if (last)
 		{
 			asking = row.id.empty() ? "" : row.id;
 			openAsk = !asking.empty();
@@ -1340,7 +1412,7 @@ static VpxAction DrawVpxScreen(SDL_Window* window, const std::vector<Table>& tab
 				action.card = true;
 				ImGui::CloseCurrentPopup();
 			}
-			if (!row->vpx.empty())
+			if (!row->vpx.empty() && row->where.empty())
 			{
 				ImGui::SameLine();
 				if (ImGui::Button("Only the .vpx, keep playing"))
@@ -2248,7 +2320,7 @@ int main(int argc, char** argv)
 			else if (vpxScreen && !vpxtables::ConverterReady())
 			{
 				color = look::Gold;
-				text = "The converter is fetched once, by itself, when you add the first table (about 35 MB).";
+				text = "The converter is fetched once, by itself, when you add the first table (about 30 MB).";
 				yes = vpxtables::HasFiles() ? "Get it now" : nullptr;
 				onYes = []() { vpxtables::GetConverter(); };
 			}

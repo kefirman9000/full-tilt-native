@@ -327,7 +327,7 @@ target_compile_definitions(FullTiltLauncher PRIVATE FTN_VERSION="${FTN_VERSION}"
 target_compile_definitions(FullTiltUpdate PRIVATE FTN_VERSION="${FTN_VERSION}")
 if(WIN32)
     set_target_properties(FullTiltLauncher PROPERTIES WIN32_EXECUTABLE TRUE)
-    target_link_libraries(FullTiltLauncher winhttp comdlg32)
+    target_link_libraries(FullTiltLauncher winhttp comdlg32 ole32)
     set_target_properties(FullTiltUpdate PROPERTIES WIN32_EXECUTABLE TRUE)
     target_link_libraries(FullTiltUpdate winhttp)
 endif()
