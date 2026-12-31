@@ -113,3 +113,8 @@ points popper_up 336 87 -130 330 75 190 195 60 188 195 150 186
 contact popper_up 87 195 87
 rail gumball_exit 200 drop 0.3 1 400
 points gumball_exit 209 273 95 215 291 60 225 330 0
+
+# the side panel's pictures: the title on the little TV and the cabinet's side
+panel tv_gameover 0 0 1 1
+panel leftcab 0 0.43 0.5 0.93
+panel leftcab 0.5 0.43 0.985 0.93

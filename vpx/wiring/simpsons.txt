@@ -71,3 +71,6 @@ spinner 21 780 707 882 707
 ball CaughtBall 749 735
 captive CaughtBall 23 22 650
 turn 8 HHead@turn RotY 0 45
+
+# the side panel's picture: the backglass, which the table has for the reflections in the ball
+panel _simpsons_stern 0.0085 0.0135 0.3725 0.5035

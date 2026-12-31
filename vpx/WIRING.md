@@ -33,6 +33,7 @@ machine's numbers; coils of the extra driver board are 37 to 44 (VPinMAME's 51 t
 | `zone SWITCH x y REACH LEVEL`, `touch PART SWITCH` | more rollovers and targets |
 | `wallon COIL FLIPPER@on`, `walloff COIL FLIPPER@off` | a diverter the table makes from a flipper; also any wall that a coil raises or lowers |
 | `clock FORWARD BACK`, `hands LONG SHORT`, `store MOTOR SWITCH BALLS WAY` | Twilight Zone's clock and gumball machine |
+| `panel IMAGE left top right bottom` | converter only: a picture of the table for the side panel, cut out in parts of 1. Several stand below each other; none: the playfield's middle |
 | `coilsound COIL NAME`, `skip PART ...` | a sound for a coil; parts the converter leaves out |
 
 GOAL is one of: `rail NAME`, `fork COIL ON OFF` (two ways), `hold NAME`, `store`, `drop dx dy MOST LEVEL SPREAD` (back onto a playfield,

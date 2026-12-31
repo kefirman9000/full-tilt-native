@@ -665,6 +665,59 @@ static void ImportUltraPinballIso(const fs::path& image, const fs::path& tablesD
 	imported++;
 }
 
+static void WriteTableIni(const fs::path& target, const KnownTable* known, const fs::path& dat)
+{
+	auto stem = dat.stem().string();
+	std::ofstream ini(target / "table.ini");
+	ini << "[Table]\n";
+	ini << "Name=" << (known ? known->Name : stem) << "\n";
+	ini << "Game=" << (known ? known->Game : "Other") << "\n";
+	ini << "Data=" << dat.filename().string() << "\n";
+	ini << "Args=" << (known && !known->UseTableArg ? "" : "--table " + dat.filename().string()) << "\n";
+	ini << "Preview=preview.bmp\n";
+	ini << "Status=" << (known ? known->Status : "Untested") << "\n";
+	ini << "Order=" << (known ? known->Order : 100) << "\n";
+}
+
+// A table that was imported by a version that did not know it yet sits in a folder named after its .DAT, as "Other"
+static const KnownTable* ImportedAsUnknown(const Table& t)
+{
+	if (t.Game != "Other" || Upper(t.Folder.filename().string()) != Upper(fs::path(t.Data).stem().string()))
+		return nullptr;
+	for (auto& k : KnownTables)
+		if (Upper(t.Data) == k.Dat && Upper(t.Folder.filename().string()) != Upper(k.Folder))
+			return &k;
+	return nullptr;
+}
+
+// Such a table moves to its proper folder, with its music and scores, instead of being added a second time
+static void AdoptOldImports(const fs::path& tablesDir)
+{
+	std::error_code ec;
+	std::vector<Table> old;
+	if (!fs::exists(tablesDir, ec))
+		return;
+	for (auto& entry : fs::directory_iterator(tablesDir, ec))
+		if (entry.is_directory(ec) && fs::exists(entry.path() / "table.ini", ec))
+		{
+			auto t = ReadTable(entry.path());
+			if (ImportedAsUnknown(t))
+				old.push_back(t);
+		}
+	for (auto& t : old)
+	{
+		auto known = ImportedAsUnknown(t);
+		auto target = tablesDir / known->Folder;
+		if (fs::exists(target, ec)) // both are there: loadTables shows only the proper one, nothing is deleted
+			continue;
+		fs::rename(t.Folder, target, ec);
+		if (ec)
+			ftlog::Line("Could not move " + t.Folder.filename().string() + ": " + ec.message());
+		else
+			WriteTableIni(target, known, t.Data);
+	}
+}
+
 static int ImportGameFiles(const fs::path& dropDir, const fs::path& tablesDir, std::string& report)
 {
 	std::error_code ec;
@@ -719,19 +772,6 @@ static int ImportGameFiles(const fs::path& dropDir, const fs::path& tablesDir, s
 		// made by the converters in vpx/: a newer conversion has the same size, and its sounds replace the old ones
 		auto wiring = FindFileCI(dat.parent_path(), stem + ".WIR"); // a table run by its machine's ROM (romtable.cpp)
 		bool converted = datName == "NEWYORK.DAT" || datName == "ADDAMS.DAT" || !wiring.empty();
-		if (!wiring.empty() && fs::exists(targetDat, ec))
-			fs::copy_file(wiring, target / wiring.filename(), fs::copy_options::overwrite_existing, ec);
-		{
-			// The table's own program (DRAGON.EXE next to DRAGON.DAT ...): the engine reads the table's texts and,
-			// for recovered rules, its rule data from it. Also added to tables imported before this was copied.
-			auto exe = FindFileCI(dat.parent_path(), stem + ".EXE");
-			if (!exe.empty() && fs::exists(target, ec) && FindFileCI(target, stem + ".EXE").empty())
-				fs::copy_file(exe, target / exe.filename(), fs::copy_options::skip_existing, ec);
-		}
-		if (fs::exists(targetDat, ec) && fs::file_size(targetDat, ec) == fs::file_size(dat, ec) &&
-			(!converted || SameContents(dat, targetDat)))
-			continue; // already imported
-
 		std::string roms; // the machine's ROM files, by the names its wiring gives them
 		if (!wiring.empty())
 		{
@@ -744,6 +784,25 @@ static int ImportGameFiles(const fs::path& dropDir, const fs::path& tablesDir, s
 					roms += Upper(line) + " ";
 				}
 		}
+		if (!wiring.empty() && fs::exists(targetDat, ec))
+		{
+			fs::copy_file(wiring, target / wiring.filename(), fs::copy_options::overwrite_existing, ec);
+			// ROM files that are not there yet: added later, or left out by a version that did not know the machine
+			for (auto& sibling : fs::directory_iterator(dat.parent_path(), ec))
+				if (sibling.is_regular_file(ec) && roms.find(" " + Upper(sibling.path().filename().string()) + " ") != std::string::npos)
+					fs::copy_file(sibling.path(), target / sibling.path().filename(), fs::copy_options::skip_existing, ec);
+		}
+		{
+			// The table's own program (DRAGON.EXE next to DRAGON.DAT ...): the engine reads the table's texts and,
+			// for recovered rules, its rule data from it. Also added to tables imported before this was copied.
+			auto exe = FindFileCI(dat.parent_path(), stem + ".EXE");
+			if (!exe.empty() && fs::exists(target, ec) && FindFileCI(target, stem + ".EXE").empty())
+				fs::copy_file(exe, target / exe.filename(), fs::copy_options::skip_existing, ec);
+		}
+		if (fs::exists(targetDat, ec) && fs::file_size(targetDat, ec) == fs::file_size(dat, ec) &&
+			(!converted || SameContents(dat, targetDat)))
+			continue; // already imported
+
 		fs::create_directories(target, ec);
 		fs::copy_file(dat, targetDat, fs::copy_options::overwrite_existing, ec);
 		for (auto& sibling : fs::directory_iterator(dat.parent_path(), ec))
@@ -763,15 +822,7 @@ static int ImportGameFiles(const fs::path& dropDir, const fs::path& tablesDir, s
 		}
 		if (!fs::exists(target / "table.ini", ec))
 		{
-			std::ofstream ini(target / "table.ini");
-			ini << "[Table]\n";
-			ini << "Name=" << (known ? known->Name : stem) << "\n";
-			ini << "Game=" << (known ? known->Game : "Other") << "\n";
-			ini << "Data=" << dat.filename().string() << "\n";
-			ini << "Args=" << (known && !known->UseTableArg ? "" : "--table " + dat.filename().string()) << "\n";
-			ini << "Preview=preview.bmp\n";
-			ini << "Status=" << (known ? known->Status : "Untested") << "\n";
-			ini << "Order=" << (known ? known->Order : 100) << "\n";
+			WriteTableIni(target, known, dat);
 		}
 		report += (report.empty() ? "" : ", ") + std::string(known ? known->Name : stem);
 		imported++;
@@ -1328,6 +1379,9 @@ int main(int argc, char** argv)
 					if (!knownTable && t.DataFound &&
 						(marbleFiles.count(Upper(t.Data)) || IsMarbleDropData(t.Folder / t.Data)))
 						continue;
+					if (auto known = ImportedAsUnknown(t))
+						if (fs::exists(tablesDir / known->Folder / known->Dat, ec))
+							continue; // the same table a second time, see AdoptOldImports
 					tables.push_back(t);
 				}
 		for (auto& t : tables)
@@ -1370,6 +1424,7 @@ int main(int argc, char** argv)
 	auto scan = [&]()
 	{
 		std::string found;
+		AdoptOldImports(tablesDir);
 		int count = ImportGameFiles(dropDir, tablesDir, found);
 		importReport = count ? "Added: " + found : "";
 		loadTables();

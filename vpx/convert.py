@@ -17,7 +17,7 @@ import sys
 import zipfile
 
 import numpy as np
-from PIL import Image
+from PIL import Image, ImageFilter
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from builder import BALL, HIGH, SCALE, SIZES, SUPER, WIDE, TableBuilder
@@ -273,6 +273,45 @@ class Converter(TableBuilder):
         half = item.vec('VSIZ')[0] * 0.7
         return np.array([np.array([x, y]) + across * i + out * j for i, j in ((-half, -5), (half, -5), (half, 5), (-half, 5))])
 
+    def panel_art(self, canvas, x, y, w, high):
+        """Below the display: the pictures the wiring names (backglass, cabinet), or else the playfield's middle"""
+        def image(name):
+            return self.table.image(name)
+
+        def put(art, *place):
+            self.paste(canvas, np.dstack([art[:, :, :3] * art[:, :, 3:] if art.shape[2] > 3 else art, np.ones(art.shape[:2], np.float32)]), *place)
+        parts = []
+        for line in self.wiring or []:
+            if line[0] == 'panel':  # panel IMAGE left top right bottom, as parts of 1
+                art = image(line[1])
+                if art is None:
+                    self.note('panel picture missing', line[1])
+                    continue
+                left, top, right, bottom = [float(v) for v in line[2:6]] or (0, 0, 1, 1)
+                h, across = art.shape[:2]
+                parts.append(art[int(top * h):int(bottom * h), int(left * across):int(right * across)])
+        if not parts:
+            art = image(self.table.data['IMAG'][4:].decode('latin1')) if len(self.table.data.get('IMAG', b'')) > 4 else None
+            if art is not None:
+                h, across = art.shape[:2]
+                tall = 0.5 * self.table.width * high / w / self.table.height
+                put(art[int((0.62 - tall / 2) * h):int((0.62 + tall / 2) * h), int(0.25 * across):int(0.75 * across)], x, y, w, high)
+            return
+        tall = [int(round(w * part.shape[0] / part.shape[1])) for part in parts]
+        gap = 8
+        fit = min(1, (high - gap * (len(parts) - 1)) / sum(tall))
+        # what they leave free: the first picture, enlarged, blurred and dark
+        h, across = parts[0].shape[:2]
+        cut = min(across, h * w / high)
+        back = Image.fromarray((np.clip(parts[0][:, :, :3], 0, 1) * 255).astype(np.uint8)).crop((int((across - cut) / 2), 0, int((across + cut) / 2), h))
+        back = back.resize((w, high), Image.LANCZOS).filter(ImageFilter.GaussianBlur(24))
+        put(np.asarray(back).astype(np.float32) / 255 * 0.4, x, y, w, high)
+        at = y + (high - int(sum(tall) * fit) - gap * (len(parts) - 1)) // 2
+        for part, t in zip(parts, tall):
+            wide, t = int(w * fit), int(t * fit)
+            put(part, x + (w - wide) // 2, at, wide, t)
+            at += t + gap
+
     def draw_table(self, moving):
         frame = Frame(self.camera, WIDE * SUPER, HIGH * SUPER)
         for mesh in self.scene(moving):
@@ -283,13 +322,7 @@ class Converter(TableBuilder):
         self.boxes = [(910, 164, 512, 58), (910, 228, 512, 58)]
         x, y, w = PANEL
         frame.color[y * s:(y + 140) * s, x * s:(x + w) * s] = 0.02
-        art = self.table.image(self.table.data['IMAG'][4:].decode('latin1')) if len(self.table.data.get('IMAG', b'')) > 4 else None
-        if art is not None:  # below the display the playfield's middle, in its own colours
-            top_y, high, (h, across) = 300, HIGH - 312, art.shape[:2]
-            tall = 0.5 * self.table.width * high / w / self.table.height
-            middle = 0.62
-            self.paste(frame.color, art[int((middle - tall / 2) * h):int((middle + tall / 2) * h), int(0.25 * across):int(0.75 * across)],
-                       x, top_y, w, high)
+        self.panel_art(frame.color, x, 300, w, HIGH - 312)
         for x, y, w, h in self.boxes:
             frame.color[y * s:(y + h) * s, x * s:(x + w) * s] = 0
         self.base = frame
@@ -435,7 +468,7 @@ class Converter(TableBuilder):
             if number is not None and item.name not in self.skipped:
                 surfaces.setdefault(item.text('SURF'), []).append((number, *item.vec('VCEN')[:2]))
         for line in self.wiring:
-            if line[0] in ('skip', 'hands', 'upper', 'ball'):
+            if line[0] in ('skip', 'hands', 'upper', 'ball', 'panel'):
                 continue
             if line[0] == 'way':  # way NAME least GOAL... : RAMP RAMP ...
                 at = line.index(':')
