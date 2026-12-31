@@ -1,6 +1,7 @@
 #pragma once
 
 #include "m65c02.h"
+#include "gts3_sound.h"
 
 #include <cstdint>
 #include <functional>
@@ -75,9 +76,10 @@ class Gts3Board : public M65C02
 {
 public:
 	static constexpr double Hertz = 2000000;
-	bool Load(const std::string& cpu, const std::string& display);
+	bool Load(const std::string& cpu, const std::string& display, const std::vector<std::string>& sound = {});
 	void PowerOn();
 	void Run(double seconds);
+	Gts3Sound Speaker; // the sound board, if its ROMs were there
 
 	// switches: the manual's numbers, column * 10 + row (0..117); -8 test, -7 tilt, -6 slam
 	void Switch(int number, bool closed);

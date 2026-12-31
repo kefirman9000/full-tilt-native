@@ -415,8 +415,9 @@ void Gts3Display::Write(uint16_t a, uint8_t v)
 
 // ---- the game's board ----
 
-bool Gts3Board::Load(const std::string& cpu, const std::string& display)
+bool Gts3Board::Load(const std::string& cpu, const std::string& display, const std::vector<std::string>& sound)
 {
+	Speaker.Load(sound); // without it the table is silent, and plays
 	Rom = ReadFile(cpu);
 	if (Rom.size() < 0xC000)
 		Rom.clear();
@@ -434,6 +435,7 @@ bool Gts3Board::Load(const std::string& cpu, const std::string& display)
 
 void Gts3Board::PowerOn()
 {
+	Speaker.PowerOn();
 	Clock = 0;
 	Owed = DisplayOwed = 0;
 	LampIn = LampEvery;
@@ -506,6 +508,8 @@ void Gts3Board::Run(double seconds)
 		}
 		Owed -= spent;
 		Clock += spent;
+		if (!Quiet)
+			Speaker.Run(spent);
 		Lamps(spent);
 		for (size_t k = 0; k < Pulses.size();)
 			if (Clock >= Pulses[k].Until)
@@ -646,6 +650,7 @@ void Gts3Board::Write(uint16_t a, uint8_t v)
 		if ((a & 15) == 1 || (a & 15) == 15) // PA: the sound's command, inverted
 		{
 			SoundData = static_cast<uint8_t>(~v);
+			Speaker.Command(SoundData);
 			if (OnSound)
 				OnSound(SoundData);
 		}

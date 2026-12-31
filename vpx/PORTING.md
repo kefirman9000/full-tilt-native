@@ -94,7 +94,14 @@ the way:
   nothing, replay read 00. A fresh RAM is filled with a pattern now (address / 128) and the ROM sets itself up.
 - **The plunger gate** (`PlungerGate`, 0-104 high) stands across the left wire return (`Ramp2025`, 60 high). A shot ball
   waits there until coil 8: a `hold` with no switch, at 0.63 of the wire (`-Ramp2025@0-0.63`), then `-Ramp2025@0.66-1`.
-- **The side panel**: the backglass is the left half of the table's `backdrop` picture (`panel backdrop 0 0 0.42 0.455`). What they showed in the picture:
+- **The side panel**: the backglass is the left half of the table's `backdrop` picture (`panel backdrop 0 0 0.42 0.455`).
+- **Sound** (`gts3_sound.*`, `oki6295.*`, after PinMAME's gts80s.c): the Y CPU plays the music (YM2151 at 4 MHz, so the
+  existing `Ym2151` gives 62500 samples a second) and the speech (OKI6295 at 1 MHz / 132, banks of arom1 and arom2); the
+  D CPU plays drums on the DAC. A command is the game's port A, inverted twice; the first one and 0xFF are dropped. No
+  reply line: PinMAME reads U5's CA1 as 0. Tested standalone: two coins, start (a ball in the trough, switch 41), then
+  the game's music; the machine runs about 9 times faster than real time.
+- **The launcher's entry** (`CUEBALL` in `vpx/recipes.py`) converts the table and finds the set from `cueball.zip`; the
+  result passes the self-test. What they showed in the picture:
 - **Parts under the playfield.** VP hides them; drawn, Show Boat's `Blackout` (a black ramp the table's width, 24 units
   down) covered the whole playfield. Ramps whose top is below 0 are left out now (`not drawn, under the playfield`).
 - **Pictures on ramps in wrap mode** (`ALGN` 1: decals, aprons, cards) run 1 at the ramp's start to 0 at its end, as VP's

@@ -78,6 +78,10 @@ set(SOURCE_FILES
         SpaceCadetPinball/whitestar.cpp
         SpaceCadetPinball/gts3.cpp
         SpaceCadetPinball/gts3.h
+        SpaceCadetPinball/gts3_sound.cpp
+        SpaceCadetPinball/gts3_sound.h
+        SpaceCadetPinball/oki6295.cpp
+        SpaceCadetPinball/oki6295.h
         SpaceCadetPinball/m65c02.cpp
         SpaceCadetPinball/m65c02.h
         SpaceCadetPinball/whitestar.h

@@ -102,7 +102,6 @@ namespace
 	class Gts3Machine : public Machine
 	{
 		Gts3Board B;
-		std::vector<float> Silence;
 		bool Left = false, Right = false;
 
 	public:
@@ -117,7 +116,7 @@ namespace
 		}
 		bool Load(const std::string& cpu, const std::string& display, const std::vector<std::string>& sound) override
 		{
-			return B.Load(cpu, display);
+			return B.Load(cpu, display, sound);
 		}
 		void PowerOn() override { B.PowerOn(); }
 		void Run(float seconds) override
@@ -154,9 +153,9 @@ namespace
 		uint8_t Peek(int address) const override { return B.Peek(static_cast<uint16_t>(address)); }
 		std::vector<uint8_t> SaveRam() const override { return B.SaveRam(); }
 		void LoadRam(const std::vector<uint8_t>& ram) override { B.LoadRam(ram); }
-		std::vector<float>& Sound() override { return Silence; } // TODO the sound board (yrom1, drom1, arom1, arom2)
-		void SetRate(int) override {}
-		void RestartSound() override {}
+		std::vector<float>& Sound() override { return B.Speaker.Out; }
+		void SetRate(int rate) override { B.Speaker.SetRate(rate); }
+		void RestartSound() override {} // its programs never stop; they run with the game's
 	};
 
 	class WhitestarMachine : public Machine
