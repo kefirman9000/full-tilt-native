@@ -181,7 +181,11 @@ class Converter(TableBuilder):
 
         for item in t.of_type('Ramp'):
             if item.i('RVIS'):
-                if len(item.outline(closed=False)) > 1:
+                if max(item.f('HTBT'), item.f('HTTP')) < 0:
+                    # under the playfield, which hides it in VP; drawn, it covered the playfield's art (Show Boat's
+                    # Blackout, a black ramp the table's width 24 units down)
+                    self.note('not drawn, under the playfield', item)
+                elif len(item.outline(closed=False)) > 1:
                     add(self.ramp_mesh(item))
                 else:
                     self.note('not drawn', item, 'without length')
@@ -252,7 +256,10 @@ class Converter(TableBuilder):
         for k in range(len(path)):
             for side in (-1, 1):
                 p = path[k] + n[k] * half[k] * side
-                at = (p[0] / t.width, p[1] / t.height) if not item.i('ALGN') else ((side + 1) / 2, run[k])
+                # wrap mode: across 0 to 1 from the -normal side, along 1 at the start to 0 at the end (VP's ramp ratio is
+                # 1 - length so far / whole length); with run[k] the pictures on such ramps came out upside down (Cue Ball
+                # Wizard's apron cards)
+                at = (p[0] / t.width, p[1] / t.height) if not item.i('ALGN') else ((side + 1) / 2, 1 - run[k])
                 verts.append([p[0], p[1], z[k], 0, 0, 1, *at])
         for k in range(len(path) - 1):
             tris += [(2 * k, 2 * k + 1, 2 * k + 3), (2 * k, 2 * k + 3, 2 * k + 2)]
