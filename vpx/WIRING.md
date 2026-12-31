@@ -28,8 +28,13 @@ column * 10 + row as in the script; the cabinet's switches: 0-3 coins, 4 start, 
 | `rail NAME LEAST GOAL`, `points NAME x y z ...` | a way by its middle line. LEAST: the speed it keeps, 0: free |
 | `contact NAME SWITCH x y [metal]` | a switch on it; metal: the white ball does not close it |
 | `mouth NAME ax ay bx by [LEVEL]` | its foot: the ball goes in over the line from A's right hand side |
-| `hole NAME x y REACH [LEVEL SWITCH]` | a hole that leads to it |
-| `hold NAME SWITCH x y z COIL GOAL` | holds a ball until the coil lets it go; `behind NAME NEXT`: rolls on when NEXT is free |
+| `hole NAME x y REACH [LEVEL SWITCH [STATE]]` | a hole that leads to it; with STATE: only while that is so |
+| `motor NAME COIL SECONDS STEPS` | something that goes round while the coil is on, once in SECONDS; it starts at 0. STATE `NAME:3-6` is true from step 3 to 6 |
+| `follow STATE SWITCH` | a switch that a mechanism closes. STATE: a coil's number (while it is on), `!N` (while it is off) or a motor's steps |
+| `upright STATE NAME IMAGE ax ay bx by LOW HIGH [left top right bottom]` | converter only: a picture, or that part of it, stands there while STATE is so |
+| `popup STATE NAME FACE l t r b LID l t r b x y TURN WIDE DEEP HIGH` | converter only: a head under a lid in the playfield, from two pictures (their parts of 1); up while STATE is so |
+| `bottom Y` | converter only: how far down the table is in view, where its apron goes beyond its end |
+| `hold NAME SWITCH x y z COIL GOAL` | holds a ball until the coil lets it go; `!COIL`: a post that the coil holds up, open while it is off; `behind NAME NEXT`: rolls on when NEXT is free |
 | `magnet COIL x y SIZE STRENGTH LEVEL grab/once/pull` | cvpmMagnet's numbers |
 | `upper WALL` | converter only: the wall whose top is the upper playfield. Walls, targets and flippers up there follow by themselves |
 | `exit LEVEL ax ay bx by GOAL` | a line at which a ball leaves an upper playfield |
@@ -39,7 +44,7 @@ column * 10 + row as in the script; the cabinet's switches: 0-3 coins, 4 start, 
 | `ball PART x y`, `captive PART NEAR FAR SPEED` | a captive ball: its switches, and how fast a hit reaches the far one |
 | `turn COIL PART@turn AXIS FROM TO` | a model that turns with a coil (RotX, RotY, RotZ, ObjRotX ...; degrees) |
 | `zone SWITCH x y REACH LEVEL`, `touch PART SWITCH` | more rollovers and targets |
-| `wallon COIL FLIPPER@on`, `walloff COIL FLIPPER@off` | a diverter the table makes from a flipper; also any wall that a coil raises or lowers |
+| `wallon STATE FLIPPER@on`, `walloff STATE FLIPPER@off` | a diverter the table makes from a flipper; also any wall that a coil raises or lowers |
 | `clock FORWARD BACK`, `hands LONG SHORT`, `store MOTOR SWITCH BALLS WAY` | Twilight Zone's clock and gumball machine |
 | `panel IMAGE left top right bottom [SHAPE]` | converter only: the picture for the side panel's art, the backglass if the table has it, cut out in parts of 1; SHAPE is its true width / height where the file has it squeezed. Without it: the playfield's middle |
 | `coilsound COIL NAME`, `skip PART ...` | a sound for a coil; parts the converter leaves out |

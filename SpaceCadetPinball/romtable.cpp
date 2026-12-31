@@ -69,9 +69,17 @@ namespace
 		std::vector<float> At;
 	};
 	struct Mouth { std::string Way; float Ax, Ay, Bx, By; int Level; };      // entered from the right of A->B, seen from above
-	struct Hole { std::string Way; float X, Y, Reach; int Level, Number; };  // Number: a switch it closes for a moment
+	// something that is so while a coil is on (34), or off (!34), or while a motor is between two of its steps (bridge:3-6)
+	struct State
+	{
+		int Coil = 0;
+		std::string Motor;
+		float From = 0, To = 0;
+		bool Not = false;
+	};
+	struct Hole { std::string Way; float X, Y, Reach; int Level, Number; State When; };  // Number: a switch it closes for a moment
 	struct Zone { int Number; float X, Y, Reach; int Level; };
-	struct Holder { int Number; Spot At; int Coil; Goal Then; std::string Next; TBall* Ball; float Since, Wait; };
+	struct Holder { int Number; Spot At; int Coil; State Open; Goal Then; std::string Next; TBall* Ball; float Since, Wait; };
 	struct Magnet { int Coil; float X, Y, Size, Strength; int Level; bool Grab, Once, On; };
 	struct Exit { int Level; float Ax, Ay, Bx, By; Goal Then; };             // an upper playfield's edge
 
@@ -104,8 +112,11 @@ namespace
 		std::vector<float> Heights{0};
 		std::vector<Spot> Floor;   // the upper playfield's outline
 		Goal Fall;                 // what becomes of a ball that leaves it, exits apart
-		std::vector<std::pair<int, std::string>> OnParts, OffParts; // walls that are there while a coil is on, or off
-		std::vector<std::pair<int, std::string>> Shows;             // coil -> part with two pictures
+		std::vector<std::pair<State, std::string>> OnParts, OffParts; // walls that are there while a coil is on, or off
+		std::vector<std::pair<State, std::string>> Shows;           // coil -> part with two pictures, or one
+		std::vector<std::pair<State, int>> Follows;                 // switches that a mechanism closes
+		struct Motor { int Coil; float Seconds; int Steps; float At; };
+		std::map<std::string, Motor> Motors;                        // go round while their coil is on
 		std::map<int, std::string> CoilSounds;
 		int Balls = 3, Outhole = 0, OutholeCoil = 0, ServeCoil = 0, Lane = 0, MetalBall = 0;
 		int ServeSwitch = 0;        // closes for a moment while a ball is served
@@ -151,7 +162,7 @@ namespace
 	int ShownBall, ShownPlayer;
 	float ClockAt; // minutes, 0..720
 	int ClockShown;
-	std::map<int, bool> PartState;
+	std::map<std::string, bool> PartState;
 
 	float Random() { return RandFloat() * 2 - 1; }
 
@@ -216,6 +227,40 @@ namespace
 			return true;
 		}
 		return false;
+	}
+
+	bool ReadState(std::istringstream& in, State& state)
+	{
+		std::string word;
+		if (!(in >> word))
+			return false;
+		if (word[0] == '!')
+		{
+			state.Not = true;
+			word.erase(0, 1);
+		}
+		auto colon = word.find(':'), dash = word.find('-');
+		if (colon == std::string::npos)
+			return (state.Coil = std::atoi(word.c_str())) > 0;
+		state.Motor = word.substr(0, colon);
+		if (dash == std::string::npos || !W.Motors.count(state.Motor))
+			return false;
+		state.From = static_cast<float>(std::atof(word.c_str() + colon + 1));
+		state.To = static_cast<float>(std::atof(word.c_str() + dash + 1));
+		return true;
+	}
+
+	bool Is(const State& state)
+	{
+		bool so;
+		if (state.Motor.empty())
+			so = Board->Coil(state.Coil);
+		else
+		{
+			float at = W.Motors[state.Motor].At;
+			so = at >= state.From && at < state.To;
+		}
+		return so != state.Not;
 	}
 
 	bool ReadLine(const std::string& line)
@@ -392,15 +437,26 @@ namespace
 		{
 			Hole h{};
 			bool good = static_cast<bool>(in >> h.Way >> h.X >> h.Y >> h.Reach);
-			in >> h.Level >> h.Number;
+			if (in >> h.Level >> h.Number)
+				if (!ReadState(in, h.When) && !in.eof())
+					return false;
 			W.Holes.push_back(h);
 			return good;
 		}
 		if (key == "hold") // hold NAME switch x y z coil GOAL...
 		{
 			Holder h{};
-			if (!(in >> name >> h.Number >> h.At.X >> h.At.Y >> h.At.Z >> h.Coil) || !ReadGoal(in, h.Then))
+			std::string coil;
+			if (!(in >> name >> h.Number >> h.At.X >> h.At.Y >> h.At.Z >> coil) || !ReadGoal(in, h.Then))
 				return false;
+			if (coil[0] == '!') // a post that a coil holds up: open while it is off
+			{
+				std::istringstream word(coil);
+				if (!ReadState(word, h.Open))
+					return false;
+			}
+			else
+				h.Coil = std::atoi(coil.c_str());
 			W.Holders[name] = h;
 			return true;
 		}
@@ -449,9 +505,26 @@ namespace
 		}
 		if (key == "wallon" || key == "walloff" || key == "show")
 		{
-			if (!(in >> n >> name))
+			State when;
+			if (!ReadState(in, when) || !(in >> name))
 				return false;
-			(key == "wallon" ? W.OnParts : key == "walloff" ? W.OffParts : W.Shows).emplace_back(n, name);
+			(key == "wallon" ? W.OnParts : key == "walloff" ? W.OffParts : W.Shows).emplace_back(when, name);
+			return true;
+		}
+		if (key == "motor") // motor NAME coil seconds steps
+		{
+			Wiring::Motor m{};
+			if (!(in >> name >> m.Coil >> m.Seconds >> m.Steps) || m.Seconds <= 0 || m.Steps < 1)
+				return false;
+			W.Motors[name] = m;
+			return true;
+		}
+		if (key == "follow") // follow STATE switch
+		{
+			State when;
+			if (!ReadState(in, when) || !(in >> n))
+				return false;
+			W.Follows.emplace_back(when, n);
 			return true;
 		}
 		if (key == "coilsound")
@@ -833,7 +906,7 @@ namespace
 		}
 		bool fresh = NotBefore[ball] > pb::time_now; // just thrown out of a hole: not into it again
 		for (auto& hole : W.Holes)
-			if (!fresh && hole.Level == level && Nearest(was, now, hole.X, hole.Y) < hole.Reach)
+			if (!fresh && hole.Level == level && ((!hole.When.Coil && hole.When.Motor.empty()) || Is(hole.When)) && Nearest(was, now, hole.X, hole.Y) < hole.Reach)
 			{
 				if (hole.Number)
 					Board->Pulse(hole.Number);
@@ -1164,6 +1237,8 @@ namespace
 		{
 			auto& h = hold.second;
 			bool let = h.Coil && Board->TakeCoil(h.Coil);
+			if (h.Open.Coil && h.Ball && pb::time_now - h.Since > 0.15f && Is(h.Open)) // long enough for its switch to be seen
+				let = true;
 			if (h.Wait > 0 && h.Ball && pb::time_now - h.Since > h.Wait)
 				let = true;
 			if (!let || !h.Ball)
@@ -1190,28 +1265,36 @@ namespace
 		for (auto& sound : W.CoilSounds)
 			if (Board->TakeCoil(sound.first))
 				Play(sound.second);
-		auto set = [&](const std::vector<std::pair<int, std::string>>& parts, bool when)
+		for (auto& follow : W.Follows)
+			Board->Switch(follow.second, Is(follow.first));
+		auto set = [&](const std::vector<std::pair<State, std::string>>& parts, bool when)
 		{
 			for (auto& part : parts)
 				if (auto p = Parts[part.second])
-					p->ActiveFlag = Board->Coil(part.first) == when;
+					p->ActiveFlag = Is(part.first) == when;
 		};
 		set(W.OnParts, true);
 		set(W.OffParts, false);
 		for (auto& show : W.Shows)
 		{
-			bool on = Board->Coil(show.first);
-			auto known = PartState.find(show.first);
+			bool on = Is(show.first);
+			auto known = PartState.find(show.second);
 			if (known != PartState.end() && known->second == on)
 				continue;
-			PartState[show.first] = on;
+			PartState[show.second] = on;
 			if (auto p = Parts[show.second])
-				p->SpriteSet(on ? 1 : 0);
+				p->SpriteSet(p->ListBitmap && p->ListBitmap->size() > 1 ? on ? 1 : 0 : on ? 0 : -1);
 		}
 	}
 
 	void MoveParts(float seconds) // drop targets, spinners, swinging parts
 	{
+		for (auto& motor : W.Motors)
+		{
+			auto& m = motor.second;
+			if (Board->CoilNow(m.Coil))
+				m.At = std::fmod(m.At + seconds * m.Steps / m.Seconds, static_cast<float>(m.Steps));
+		}
 		std::set<int> up, down;
 		for (auto& drop : W.Drops)
 		{

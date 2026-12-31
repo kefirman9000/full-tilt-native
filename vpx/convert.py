@@ -24,6 +24,7 @@ from builder import BALL, HIGH, SCALE, SIZES, SUPER, WIDE, TableBuilder
 from parts import look, moved, primitive
 from partout import floats, label, shorts, value, wall
 from scene import Frame, Mesh, circle, quad, sides, top, tube
+import oldtable
 import vpxfile
 
 RIGHT = 897  # the table's picture ends here, the panel begins
@@ -39,10 +40,11 @@ SOUNDS = {'flipup_l': (r'(left)?flip\w*up', 0.5), 'flipup_r': (r'(right)?flip\w*
 
 class Converter(TableBuilder):
     def __init__(self, vpx, out, wiring=None):
-        name = re.sub(r'\.vpx$', '', os.path.basename(vpx), flags=re.I)
+        name = re.sub(r'\.vp[xt]$', '', os.path.basename(vpx), flags=re.I)
         super().__init__(vpx, None, out, re.sub(r'[_\s]+', ' ', name)[:48], elevation=50)
         self.script = '\n'.join(line.split("'")[0] for line in
                                 self.table.data['CODE'].decode('latin1').replace('\r\n', '\n').split('\n'))
+        self.old = oldtable.modernise(self.table, self.script) if oldtable.is_old(self.table) else None
         self.notes = collections.OrderedDict()
         self.plan, self.drops = [], set()
         self.wiring, self.lines, self.skipped, self.hands = None, [], set(), []
@@ -59,8 +61,9 @@ class Converter(TableBuilder):
         self.drops = {line[1] for line in self.wiring or [] if line[0] == 'drop'}
         self.upper = self.upper_playfield()
         w, h = self.table.width, self.table.height
-        self.look_at([[x, y, z] for x in (-20, w + 20) for y, z in ((0, 170), (0, 0), (h, 60))], (8, 14, 890, 1072),
-                     nearest=[[w / 2, h, 300]])
+        bottom = max([h] + [float(line[1]) for line in self.wiring or [] if line[0] == 'bottom'])
+        self.look_at([[x, y, z] for x in (-20, w + 20) for y, z in ((0, 170), (0, 0), (bottom, 60))], (8, 14, 890, 1072),
+                     nearest=[[w / 2, bottom, 300]])
 
     def note(self, what, item, why=''):
         self.notes.setdefault((what, why), []).append(item if isinstance(item, str) else item.name)
@@ -108,6 +111,10 @@ class Converter(TableBuilder):
                 coils.setdefault(coil - 14 if coil > 50 else coil, []).append(item)  # VPinMAME's 51.. are 37.. on the extra board
             elif number < self.last_lamp():
                 lamps.setdefault(number, []).append(item)
+        for number, name in (self.old or {}).get('flashes', []):
+            if number in by_coil and name in self.table.items:
+                coil = by_coil[number]
+                coils.setdefault(coil - 14 if coil > 50 else coil, []).append(self.table.items[name])
         return lamps, coils
 
     def last_lamp(self):
@@ -165,12 +172,17 @@ class Converter(TableBuilder):
             mesh = primitive(t, name, ground=True, opacity=1.0, color=np.ones(3))
             mesh.texture = mesh.texture if mesh.texture is not None else field
         else:
-            mesh = quad(0, 0, t.width, t.height, 0, texture=field, ground=True)
+            mesh = quad(0, 0, t.width, t.height, -40 if self.old and self.old['base'] else 0, texture=field, ground=True, **(dict(color=np.ones(3) * 0.03) if self.old and field is None else {}))
         mesh.flat = True
         solid.append(mesh)
 
         for item in t.of_type('Surface'):
             poly, z0, z1 = item.outline(), item.f('HTBT'), item.f('HTTP')
+            if self.old and item.name in self.old['hidden']:
+                continue
+            if self.old and item.i('VSBL') and abs(z1) < 1 and len(poly) > 2:  # the playfield itself, and parts of it
+                add(top(poly, z1 + 0.05, uv, ground=True, **look(t, item, 'TOMA', 'IMAG')))
+                continue
             if z1 <= 0 or not self.on_table(poly) or len(poly) < 3:
                 continue
             if item.i('SVBL'):
@@ -186,7 +198,7 @@ class Converter(TableBuilder):
                 add(tube(item.outline(), item.f('HTTP'), (item.i('WDTP') or 8) / 2, True, **style))
 
         for item in t.of_type('Ramp'):
-            if item.i('RVIS'):
+            if item.i('RVIS') and not (self.old and item.name in self.old['hidden']):
                 if max(item.f('HTBT'), item.f('HTTP')) < 0:
                     # under the playfield, which hides it in VP; drawn, it covered the playfield's art (Show Boat's
                     # Blackout, a black ramp the table's width 24 units down)
@@ -329,6 +341,7 @@ class Converter(TableBuilder):
         s = SUPER
         self.panel(frame.color)
         self.base = frame
+        self.lit = frame.color.copy()
         if self.wiring is not None:
             done = set()
             for items in self.lights()[0].values():
@@ -371,6 +384,8 @@ class Converter(TableBuilder):
         self.targets(metal, snd)
 
         for item in t.of_type('Bumper'):
+            if item.name in self.skipped:
+                continue
             if self.level(item) > 30:
                 self.note('left out', item, 'on an upper level')
                 continue
@@ -479,7 +494,10 @@ class Converter(TableBuilder):
             if number is not None and item.name not in self.skipped:
                 surfaces.setdefault(item.text('SURF'), []).append((number, *item.vec('VCEN')[:2]))
         for line in self.wiring:
-            if line[0] in ('skip', 'hands', 'upper', 'ball', 'panel', 'wall'):
+            if line[0] in ('upright', 'popup'):
+                out.append('show %s %s' % (line[1], line[2]))
+                continue
+            if line[0] in ('skip', 'hands', 'upper', 'ball', 'panel', 'wall', 'bottom'):
                 continue
             if line[0] == 'way':  # way NAME least GOAL... : RAMP RAMP ...
                 at = line.index(':')
@@ -546,6 +564,20 @@ class Converter(TableBuilder):
             d = q - p
             t = np.clip(((spot - p) @ d) / max(d @ d, 1e-9), 0, 1)
             gap = np.minimum(gap, np.linalg.norm(spot - p - t[:, None] * d, axis=1))
+        if self.old and item.name in self.old['lamp_pictures']:  # drawn lit in the table's picture; its other one shows it dark
+            y, x = ys[inside], xs[inside]
+            if dark:
+                on = self.table.image(self.old['lamp_pictures'][item.name])
+                off = self.table.image(item.text('IMG1'))
+
+                def sample(image):
+                    h, w = image.shape[:2]
+                    at = spot[inside] / [self.table.width, self.table.height] * [w, h]
+                    return image[np.clip(at[:, 1], 0, h - 1).astype(int), np.clip(at[:, 0], 0, w - 1).astype(int), :3]
+                color[y, x] = np.minimum(color[y, x], color[y, x] * (sample(off) + 0.02) / (sample(on) + 0.02)) * 0.9
+            else:
+                color[y, x] = np.clip(self.lit[y, x] * 1.12, 0, 1)
+            return True
         if dark:
             color[ys[inside], xs[inside]] *= 0.55
             return True
@@ -608,6 +640,13 @@ class Converter(TableBuilder):
                     item.rec['RTV%d' % axis] = struct.pack('<f', float(line[4]) + (float(line[5]) - float(line[4])) * k / 7)
                     states.append(self.sprite([primitive(t, item.name, opacity=1.0)]))
                 self.part(1050, line[2], states=states)
+            if line[0] == 'upright':  # upright STATE NAME IMAGE ax ay bx by LOW HIGH
+                (ax, ay, bx, by, low, high), texture = [float(v) for v in line[4:10]], t.image(line[3])
+                u0, v0, u1, v1 = [float(v) for v in line[10:14]] or (0, 0, 1, 1)
+                verts = [[ax, ay, high, 0, 1, 0, u0, v0], [bx, by, high, 0, 1, 0, u1, v0], [bx, by, low, 0, 1, 0, u1, v1], [ax, ay, low, 0, 1, 0, u0, v1]]
+                self.part(1050, line[2], *self.sprite([Mesh(np.array(verts, float), [(0, 1, 2), (0, 2, 3)], texture=texture, flat=True)], nudge=0.02))
+            if line[0] == 'popup':  # popup STATE NAME FACE l t r b LID l t r b x y TURN WIDE DEEP HIGH
+                self.part(1050, line[2], states=[self.sprite(m, nudge=0.02) for m in self.popup(line)])
             if line[0] == 'ball':  # ball PART x y: a caught ball
                 x, y = float(line[2]), float(line[3])
                 self.part(1000, line[1], wall((*self.world([x, y]), 24 * SCALE)), attributes=(300, metal, 400, self.touch))
@@ -625,6 +664,41 @@ class Converter(TableBuilder):
                     t.items[name].rec['RTV1'] = struct.pack('<f', angle)
                 states.append(self.sprite([primitive(t, name, opacity=1.0) for name in self.hands], nudge=0.02))
             self.part(1050, 'Clock', states=states)
+
+    def popup(self, line):
+        """a head under a lid in the playfield: ([the lid shut], [the lid open behind it, the head up])"""
+        def cut(name, box):
+            image = self.table.image(name)
+            h, w = image.shape[:2]
+            l, t, r, b = [float(v) for v in box]
+            out = image[int(t * h):int(b * h), int(l * w):int(r * w)].copy()
+            grey = (np.abs(out[:, :, :3] - out[2, 2, :3]).max(2) < 0.035)  # the plain ground round the face
+            return out, grey
+        (face, ground), (lid, _) = cut(line[3], line[4:8]), cut(line[8], line[9:13])
+        face[ground, 3] = 0
+        x, y, turn, wide, deep, high = [float(v) for v in line[13:19]]
+        a = np.radians(turn)
+        along, back = np.array([np.cos(a), np.sin(a)]), np.array([np.sin(a), -np.cos(a)])
+
+        def sheet(texture, half, rows, tone=1.0):
+            """rows: (how far back, how high, half width there), from its top edge down; round from left to right"""
+            verts, tris, n = [], [], 10
+            for r, (behind, z, bulge) in enumerate(rows):
+                for k in range(n + 1):
+                    u = 2 * k / n - 1
+                    p = np.array([x, y]) + along * half * u + back * (behind + bulge * (1 - np.sqrt(max(1 - (0.92 * u) ** 2, 0))))
+                    verts.append([*p, z, 0, 0, 1, k / n, r / (len(rows) - 1)])
+            for r in range(len(rows) - 1):
+                for k in range(n):
+                    i = r * (n + 1) + k
+                    tris += [(i, i + 1, i + n + 2), (i, i + n + 2, i + n + 1)]
+            return Mesh(np.array(verts), tris, texture=texture, color=np.ones(3) * tone, flat=True)
+        shut = sheet(lid, wide / 2, [(deep / 2, 1.5, 0), (-deep / 2, 1.5, 0)])
+        opened = sheet(lid, wide / 2, [(deep / 2 + 22, min(deep * 0.8, high), 0), (deep / 2, 1, 0)], 0.75)
+        head = wide * 0.46
+        rows = [(deep * 0.45 * (1 - c) - deep * 0.40 * c, high * s, wide * 0.25)
+                for c, s in ((0.0, 0.92), (0.25, 1.0), (0.5, 0.95), (0.75, 0.75), (0.92, 0.42), (1.0, 0.0))]
+        return [shut], [opened, sheet(face, head, rows)]
 
     def sound_names(self):
         out = []
@@ -644,13 +718,14 @@ class Converter(TableBuilder):
         t = self.table
 
         def still(item, points, material, attributes=(), upper=False):
-            if item.name in self.skipped:
+            if item.name in self.skipped or self.old and item.name in self.old['down'] - self.raised:
                 return
             layer = (602, 1) if upper else ()
             self.plan.append((item.name, points, upper))
             self.part(1000, item.name[:30], wall(self.solid_wall(points)), attributes=(300, material, *attributes, *layer))
             self.note('wall of the upper playfield' if upper else 'wall', item)
         height = self.upper.f('HTTP') if self.upper is not None else None
+        self.raised = {line[2] for line in self.wiring or [] if line[0] in ('wallon', 'walloff')}
 
         for item in t.of_type('Surface'):
             z0, z1 = item.f('HTBT'), item.f('HTTP')

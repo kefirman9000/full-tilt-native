@@ -150,7 +150,7 @@ namespace vpxtables
 		{
 			if (ec)
 				break;
-			if (Ending(it->path()) == ".vpx")
+			if (Ending(it->path()) == ".vpx" || Ending(it->path()) == ".vpt")
 				return true;
 		}
 		return false;
@@ -390,9 +390,9 @@ namespace vpxtables
 					auto end = Ending(it->path());
 					if (!it->is_regular_file(ec))
 						continue;
-					table |= end == ".vpx";
+					table |= end == ".vpx" || end == ".vpt";
 					game |= end == ".dat" || end == ".exe" || end == ".iso";
-					if (end == ".vpx" || end == ".directb2s" || end == ".zip")
+					if (end == ".vpx" || end == ".vpt" || end == ".directb2s" || end == ".zip")
 						ours.push_back(it->path());
 				}
 				if (ours.size() > 12 && (table || !game))
@@ -420,7 +420,7 @@ namespace vpxtables
 				continue;
 			}
 			auto end = Ending(path);
-			if (end == ".iso" || (end == ".zip" && !ZipHas(path, ".vpx") && ZipHas(path, ".dat")))
+			if (end == ".iso" || (end == ".zip" && !ZipHas(path, ".vpx") && !ZipHas(path, ".vpt") && ZipHas(path, ".dat")))
 			{
 				Copy(path, games);
 				gotGameFiles = true;
@@ -444,7 +444,7 @@ namespace vpxtables
 						if (ec)
 							break;
 						auto inside = Ending(it->path());
-						if (it->is_regular_file(ec) && (inside == ".vpx" || inside == ".directb2s" || inside == ".zip"))
+						if (it->is_regular_file(ec) && (inside == ".vpx" || inside == ".vpt" || inside == ".directb2s" || inside == ".zip"))
 						{
 							Copy(it->path(), Home());
 							any = gotTables = true;
@@ -454,8 +454,6 @@ namespace vpxtables
 				if (!any)
 					Complain("Unpack " + path.filename().u8string() + " first, then drop in what was inside.");
 			}
-			else if (end == ".vpt")
-				Complain("This is an old Visual Pinball 9 table. Only .vpx tables can be converted.");
 			else if (end == ".dat" || end == ".exe")
 				Complain("Drop the game's whole folder, not single files of it.");
 			else
@@ -615,13 +613,13 @@ namespace vpxtables
 	static bool ForUs(const fs::path& file)
 	{
 		auto end = Ending(file);
-		if (end == ".vpx" || end == ".directb2s")
+		if (end == ".vpx" || end == ".vpt" || end == ".directb2s")
 			return true;
 		if (end == ".7z" || end == ".rar")
 			return pageOpened; // what is in it shows when it is unpacked
 		if (end != ".zip")
 			return false;
-		if (ZipHas(file, ".vpx") || ZipHas(file, ".directb2s"))
+		if (ZipHas(file, ".vpx") || ZipHas(file, ".vpt") || ZipHas(file, ".directb2s"))
 			return true;
 		auto name = Lower(file.stem().u8string());
 		for (auto& rom : catalogue::RomSets()) // "tz_94ch.zip", "tz_94ch (1).zip"

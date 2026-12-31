@@ -1192,6 +1192,59 @@ static void DrawLightPools(const SDL_Rect& dst)
 // the one to show: the 1995 look strews faint dots over the black.
 static std::vector<ColorRgba> SeeThroughFrame;
 
+// The outline of a converted table against the backdrop. Its picture ends in pixels that are half black already (drawn smoothly
+// on black); cut there, the edge was a dark staircase. So the outermost ones let the backdrop through by how much of the table
+// there is around them, in the colour of what lies further in.
+struct SoftPixel
+{
+	int At, From;
+	Uint32 Alpha;
+};
+static std::vector<SoftPixel> SoftEdge;
+static std::vector<uint8_t> Covered, CoveredBefore; // 1: the table is there
+
+static void FindSoftEdge(int w, int h, int right)
+{
+	static const int weight[5] = {1, 4, 6, 4, 1};
+	SoftEdge.clear();
+	for (int y = 0; y < h; y++)
+		for (int x = 0; x < right; x++)
+		{
+			size_t at = static_cast<size_t>(y) * w + x;
+			auto here = Covered[at];
+			auto other = [&](int dx, int dy)
+			{
+				int nx = std::max(0, std::min(right - 1, x + dx)), ny = std::max(0, std::min(h - 1, y + dy));
+				return Covered[static_cast<size_t>(ny) * w + nx] != here;
+			};
+			if (!other(-2, 0) && !other(2, 0) && !other(0, -2) && !other(0, 2) && !other(-1, 0) && !other(1, 0) && !other(0, -1) && !other(0, 1))
+				continue;
+			int sum = 0, sideX = 0, sideY = 0;
+			for (int dy = -2; dy <= 2; dy++)
+				for (int dx = -2; dx <= 2; dx++)
+				{
+					bool there = other(dx, dy) ? !here : here;
+					int much = there ? weight[dx + 2] * weight[dy + 2] : 0;
+					sum += much;
+					sideX += much * dx;
+					sideY += much * dy;
+				}
+			float length = std::max(std::sqrt(static_cast<float>(sideX * sideX + sideY * sideY)), 1.0f);
+			size_t from = at;
+			for (int step = 3; step > 0; step--) // well inside, where the colour is whole
+			{
+				int fx = x + static_cast<int>(std::lround(sideX / length * step)), fy = y + static_cast<int>(std::lround(sideY / length * step));
+				if (fx >= 0 && fx < right && fy >= 0 && fy < h && Covered[static_cast<size_t>(fy) * w + fx])
+				{
+					from = static_cast<size_t>(fy) * w + fx;
+					break;
+				}
+			}
+			float alpha = here ? std::max(0.0f, std::min((sum / 256.0f - 0.40f) / 0.45f, 1.0f)) : 0;
+			SoftEdge.push_back({static_cast<int>(at), static_cast<int>(from), static_cast<Uint32>(alpha * 255 + 0.5f)});
+		}
+}
+
 static const ColorRgba* MakeSeeThrough(gdrv_bitmap8* screen, const ColorRgba* frame, int frameStride)
 {
 	auto z = render::ZScreen();
@@ -1200,6 +1253,8 @@ static const ColorRgba* MakeSeeThrough(gdrv_bitmap8* screen, const ColorRgba* fr
 	// vpx/builder.py)
 	int black = pb::VpxTable ? 3 : 0, nothing = pb::VpxTable ? 0xFFFE : 0xFFFF;
 	SeeThroughFrame.resize(static_cast<size_t>(w) * h);
+	if (pb::VpxTable)
+		Covered.assign(static_cast<size_t>(w) * h, 1);
 	for (int y = 0; y < h; y++)
 	{
 		auto src = frame + static_cast<size_t>(y) * frameStride;
@@ -1222,22 +1277,42 @@ static const ColorRgba* MakeSeeThrough(gdrv_bitmap8* screen, const ColorRgba* fr
 		// in from both sides until something is there, and down from the top
 		for (int x = 0; x < w; x++)
 			dst[x].Color = src[x].Color | 0xFF000000u;
+		auto covered = &Covered[static_cast<size_t>(y) * w];
+		auto clear = [&](int x)
+		{
+			dst[x].Color = 0;
+			covered[x] = 0;
+		};
 		int split = 897 * w / 1440; // RIGHT in vpx/convert.py: the panel begins
 		for (int part = 0; part < 2; part++)
 		{
 			int from = part ? split : 0, to = part ? w : split;
 			int left = from, right = to - 1;
 			for (; left < to && empty(left); left++)
-				dst[left].Color = 0;
+				clear(left);
 			for (; right > left && empty(right); right--)
-				dst[right].Color = 0;
+				clear(right);
 			if (y == 0)
 				continue;
-			auto above = dst - w;
+			auto above = covered - w;
 			for (int x = left; x < right; x++)
-				if (!above[x].Color && empty(x))
-					dst[x].Color = 0;
+				if (!above[x] && empty(x))
+					clear(x);
 		}
+	}
+	if (pb::VpxTable)
+	{
+		if (Covered != CoveredBefore) // hardly ever: when the table is shown first, or its size changes
+		{
+			FindSoftEdge(w, h, 897 * w / 1440);
+			CoveredBefore = Covered;
+		}
+		static std::vector<Uint32> colors;
+		colors.resize(SoftEdge.size());
+		for (size_t k = 0; k < SoftEdge.size(); k++)
+			colors[k] = (SeeThroughFrame[SoftEdge[k].From].Color & 0xFFFFFFu) | SoftEdge[k].Alpha << 24;
+		for (size_t k = 0; k < SoftEdge.size(); k++)
+			SeeThroughFrame[SoftEdge[k].At].Color = colors[k];
 	}
 	return SeeThroughFrame.data();
 }

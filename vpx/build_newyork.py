@@ -17,7 +17,7 @@ from PIL import Image
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import newyork_scene as scenery
-from builder import HIGH, SCALE, SIZES, SUPER, WIDE, TableBuilder, with_variants
+from builder import BALL, HIGH, SCALE, SIZES, SUPER, WIDE, TableBuilder, with_variants
 from parts import moved
 from partout import floats, label, shorts, value, wall
 from scene import Frame, circle, tube
@@ -190,10 +190,13 @@ class Builder(TableBuilder):
         still('LaneSide', [(838, 1540), (867, 1540), (867, 1650), (838, 1650)], wood)
         for item in t.of_type('Rubber'):
             if item.i('CLDR', 1) and item.name not in ('Pin5', 'Pin6', 'Pin7', 'Pin8'):
-                still(item.name, self.grown(item.outline(step=30), (item.i('WDTP') or 8) / 2), rubber)
+                # a ring above or below the ball's middle does not reach as far: taken at its full width, the one at the end
+                # of the post beside lane E left less room than the ball needs
+                slack = BALL - np.sqrt(BALL ** 2 - min(abs(item.f('HTTP') - BALL), BALL - 1) ** 2)
+                still(item.name, self.grown(item.outline(step=30), (item.i('WDTP') or 8) / 2 - slack), rubber)
         for item in t.of_type('Ramp'):
             if item.i('TYPE') and item.i('CLDR'):
-                still(item.name, self.ribbon(item.outline(closed=False, step=14), 3.4), metal)
+                still(item.name, self.ribbon(item.outline(closed=False, step=14), 2.6), metal)
         for name in ('Primitive65', 'Primitive68', 'Primitive41', 'Primitive2', 'Primitive14', 'Primitive17', 'lanep1', 'lanep5'):
             verts, _ = items[name].mesh()
             still(name, self.hull(verts[(verts[:, 2] > 5) & (verts[:, 2] < 48), :2]), wood)

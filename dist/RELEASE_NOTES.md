@@ -6,6 +6,15 @@
 
 **Game data is not included.** Copy your original game folders into `Put game files here` and start `FullTiltPinball.exe`: tables are found and sorted automatically.
 
+**New in 0.22.0: Medieval Madness (Williams, 1997)**
+- Converted from JPSalas' Visual Pinball 9 table (VP91x 2.4.3, a .vpt) and run by the machine's own program: castle with drawbridge
+  and gate, moat, catapult, both ramps, the damsel's tower, Merlin and the trolls. No sound from the machine yet: its sound board
+  is still to come. It needs your own table file and ROM set (`mm_109c.zip`).
+- Tables of Visual Pinball 8 and 9 (.vpt) can be dropped in as well. Others than this one play with simple rules.
+- The outline of converted tables is smooth against the backdrop.
+- New York: a ball could get wedged beside the posts of the lanes D and E, above the flippers. New York is converted again by
+  itself if its original files are in the Visual Pinball screen.
+
 **New in 0.21.0: find Visual Pinball tables**
 - Visual Pinball > Find tables: over 2,300 tables to search by name, maker or year, from the community's Virtual Pinball
   Spreadsheet. Tables with their full rules in Full Tilt come first, with the version they need. "Open page" opens the author's

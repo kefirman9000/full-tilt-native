@@ -1,0 +1,105 @@
+# Medieval Madness (Williams 1997), for JPSalas' Visual Pinball 9 table 2.4.3 and the ROM set mm_109c: what the script does not say
+# plainly. The lines are explained in ../WIRING.md. Coils and switches are the machine's own numbers.
+board wpc95:559
+cpu mm_1_09c.bin
+sound mm_s2.1_0 mm_sav3.rom mm_sav4.rom mm_sav5.rom mm_sav6.rom
+ram 0080 03b2 03b3 16a0
+# found by how the program reacts to them
+opto 31 32 33 34 35 36 37
+closed 22
+flipper lowerright RightFlipper
+flipper lowerleft LeftFlipper
+
+balls 4
+trough 32 33 34 35
+serve 2 31
+lane 18
+launch 1 7000
+launchbutton 11
+coilsound 7 fx_Knocker
+# the lane climbs a little ramp (Ramp1) onto Wall335 and passes over the low wall Wall50 into the right orbit
+mouth over_the_wall 906 900 982 900
+rail over_the_wall 0 drop -0.05 -1 5200
+points over_the_wall 944 900 0 944 798 20 946 600 20 954 470 20 954 415 0
+
+# left ramp: its first half climbs to the back, the second comes round the castle to the wires
+mouth left_ramp 169 852 285 808
+way left_ramp 0 rail left_top : Ramp53 Ramp63
+contact left_ramp 61 196 756
+way left_top 0 drop 0 1 300 : LeftRamp -Ramp8
+contact left_top 62 530 49
+
+# the catapult throws the ball up its own ramp, onto the left ramp's top
+hole catapult 52 1312 30
+rail catapult 200 hold catapult
+points catapult 52 1300 0 52 1312 0
+hold catapult 38 52 1312 0 8 rail catapult_up
+way catapult_up 1600 rail left_top : RampCatapult Ramp11 Ramp12
+
+# right ramp: the diverter (coil 16) lets the ball on to the damsel's tower, else it comes back by the wires
+mouth right_ramp 641 886 757 918
+way right_ramp 0 fork 16 damsel right_top : f21x Ramp87
+contact right_ramp 63 724 814
+way right_top 0 drop 0 1 300 : Ramp89 Ramp5 -Ramp4
+contact right_top 64 651 427
+way damsel 0 hold tower : Ramp89 Ramp90
+# its lock: coil 26 holds the ball there
+hold tower 58 922 92 140 !26 rail tower_out
+way tower_out 200 drop -0.3 1 300 : DamselOut
+
+# Merlin
+hole merlin 611 594 27
+rail merlin 300 hold merlin
+points merlin 611 604 0 611 594 0
+hold merlin 28 611 594 0 9 kick 0.985 0.17 700 0 0.05
+
+# the drawbridge: up at step 0, down from 3 to 6 (the script's CastleGateTimer). While it is up a ball falls into the moat
+motor winch 37 4 8
+follow winch:0-1 56
+follow winch:4-5 57
+upright !winch:3-6 drawbridge doorc1 352 414 464 394 0 95
+hole moat 420 470 48 0 37 !winch:3-6
+rail moat 300 hold popper
+points moat 420 470 0 300 480 -60 178 539 -60 88 580 0
+# the iron gate behind it (coil 6 lifts it), then the castle
+walloff 6 door2
+upright !6 iron_gate door2_prim 357 401 456 384 0 118 0 0 1 0.5
+hole castle 390 345 34 0 44
+rail castle 300 hold popper
+points castle 390 345 0 272 393 -60 178 539 -60 88 580 0
+hole moat_left 178 539 26
+# beside the bridge the moat is always open
+hole moat_side 352 527 32
+rail moat_side 300 hold popper
+points moat_side 352 527 0 300 500 -60 178 539 -60 88 580 0
+hole moat_right 512 455 28
+rail moat_right 300 hold popper
+points moat_right 512 455 0 300 480 -60 178 539 -60 88 580 0
+rail moat_left 300 hold popper
+points moat_left 178 539 0 88 580 0
+hold popper 36 88 580 0 3 kick -0.985 -0.17 300 0 0.05
+skip sw37 door1
+# lamps made from bumpers
+skip gi1a gi1b gi2a gi3a gi3b gi4a
+
+# trolls
+wallon 34 sw45
+wallon 34 TrollP1X
+wallon 36 sw46
+wallon 36 TrollP2X
+follow 34 74
+follow 36 75
+# low enough for the left ramp's wires, which pass 60 above the left one
+popup 34 troll_left troll_primbot 0.355 0.527 0.655 0.985 troll_primtop 0 0 0.5 0.497 360 903 -11 82 104 52
+popup 36 troll_right troll_primbot 0.355 0.527 0.655 0.985 troll_primtop 0 0 0.5 0.497 549 903 11 82 104 52
+
+# gates that the program opens for the orbits
+walloff 27 Gate3
+walloff 28 Gate2
+
+bottom 2190
+panel backdrop 0 0 0.428 0.465
+
+# level places at the top of the orbits, where a ball could rest against a gate or a wall (APPROXIMATION)
+push 655 88 60 1 0.25 300
+push 235 182 60 -1 0.5 300

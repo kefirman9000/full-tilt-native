@@ -28,7 +28,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))  # a folder, or the .pyz the r
 sys.path.insert(0, HERE)
 from recipes import RECIPES
 
-SHARED = ['builder.py', 'parts.py', 'partout.py', 'scene.py', 'vpxfile.py']
+SHARED = ['oldtable.py', 'builder.py', 'parts.py', 'partout.py', 'scene.py', 'vpxfile.py']
 RESERVED = {'ALIEN', 'HERO', 'MAD', 'CADET', 'DRAGON', 'PIRATES', 'PINBALL', 'TABLE', 'DEMO'} | {r['id'] for r in RECIPES}
 
 
@@ -168,7 +168,7 @@ class Library:
         for path in list(self.files(self.home)) + list(self.files(drop)):
             end, ours = path.lower()[-4:], path.startswith(self.home + os.sep)
             mark = os.path.relpath(path, self.base)
-            if end not in ('.zip', '.vpx', '.b2s') and not path.lower().endswith('.directb2s') or self.known['taken'].get(mark) == stamp(path):
+            if end not in ('.zip', '.vpx', '.vpt', '.b2s') and not path.lower().endswith('.directb2s') or self.known['taken'].get(mark) == stamp(path):
                 continue
             done = True
             try:
@@ -176,9 +176,9 @@ class Library:
                     with zipfile.ZipFile(path) as z:
                         inside = [i for i in z.infolist() if not i.is_dir()]
                         names = [i.filename.lower() for i in inside]
-                        if any(n.endswith('.vpx') for n in names):
+                        if any(n.endswith(('.vpx', '.vpt')) for n in names):
                             for i in inside:
-                                if i.filename.lower().endswith(('.vpx', '.directb2s', '.zip')):
+                                if i.filename.lower().endswith(('.vpx', '.vpt', '.directb2s', '.zip')):
                                     with z.open(i) as f:
                                         self.keep(i.filename, f, i.file_size)
                             if ours:
@@ -211,13 +211,13 @@ class Library:
         for path in dict.fromkeys(paths):
             ours, low = path.startswith(self.home + os.sep), path.lower()
             name = os.path.relpath(path, self.home) if ours else path
-            if not ours and not low.endswith(('.vpx', '.directb2s', '.zip')) and os.path.basename(low) not in wanted:
+            if not ours and not low.endswith(('.vpx', '.vpt', '.directb2s', '.zip')) and os.path.basename(low) not in wanted:
                 continue
             try:
                 mark = stamp(path)
             except OSError:
                 continue
-            if low.endswith('.vpx'):
+            if low.endswith(('.vpx', '.vpt')):
                 before = self.known['files'].get(name, {})
                 if before.get('stamp') != mark:
                     before = {'stamp': mark, 'added': time.time()}
@@ -248,8 +248,6 @@ class Library:
                     members = {'stamp': mark, 'names': names if ours else [n for n in names if os.path.basename(n).lower() in wanted]}
                 zips[path], members = members, members['names']
                 self.sets[path] = {os.path.basename(m).lower(): m for m in members}
-            elif low.endswith('.vpt'):
-                self.others.append((name, 'An old Visual Pinball 9 table. Only .vpx tables can be converted.'))
             elif low.endswith(('.7z', '.rar')):
                 self.others.append((name, 'Unpack it first, then drop in what was inside.'))
             else:
@@ -306,7 +304,7 @@ class Library:
             if info.get('broken'):
                 self.rows.append(dict(id='', title=stem, state='failed', vpx=name, path=path, message='Not a Visual Pinball X table, or not copied fully.'))
                 continue
-            recipe = next((r for r in RECIPES if any(re.fullmatch(r['script'], g, re.I) for g in info['games'])), None)
+            recipe = next((r for r in RECIPES if name.lower().endswith(r.get('ending', '.vpx')) and any(re.fullmatch(r['script'], g, re.I) for g in info['games'])), None)
             row = dict(recipe=recipe, path=path, vpx=name if ours else os.path.basename(path), info=info, message='', where='' if ours else 'folder')
             if recipe:
                 row.update(id=recipe['id'], title=recipe['title'], maker=recipe['maker'], rom='')

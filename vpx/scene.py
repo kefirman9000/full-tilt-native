@@ -123,6 +123,8 @@ class Frame:
             w = np.stack([b0[inside], b1[inside], b2[inside]], 1) / p[:, 2]
             w /= w.sum(1, keepdims=True)
             z = w @ p[:, 3]
+            if np.ptp(mesh.verts[tri, :2], axis=0).max() > 200:  # across a large triangle the distance is no straight line
+                z = np.linalg.norm(w @ self.camera.view(mesh.verts[tri, :3]), axis=1)
             if getattr(mesh, 'over', None) is not None:
                 z = z - w @ mesh.over[tri]  # counts as nearer than it is
             near = z < self.depth[ys, xs]

@@ -128,6 +128,7 @@ static const KnownTable KnownTables[] =
 	{"ADDAMS.DAT", "AddamsFamily", "The Addams Family", "Bally 1992", "Playable - the machine's own program", true, 80},
 	{"TWILIGHT.DAT", "TwilightZone", "Twilight Zone", "Bally 1993", "Playable - the machine's own program", true, 90},
 	{"GODZILLA.DAT", "Godzilla", "Godzilla", "Sega 1998", "Playable - the machine's own program", true, 97},
+	{"MEDIEVAL.DAT", "MedievalMadness", "Medieval Madness", "Williams 1997", "Playable - the machine's own program, no sound yet", true, 92},
 	{"CUEBALL.DAT", "CueBallWizard", "Cue Ball Wizard", "Gottlieb 1992", "Playable - the machine's own program, no sound yet", true, 98},
 	{"SIMPSONS.DAT", "SimpsonsPinballParty", "The Simpsons Pinball Party", "Stern 2003", "Playable - the machine's own program", true, 95},
 	{"PINBALL.DAT", "SpaceCadetWindows", "3D Pinball Space Cadet", "Windows XP Pinball", "Playable - full original rules", false, 45},
@@ -1149,7 +1150,7 @@ static std::vector<fs::path> ChooseFiles(SDL_Window*)
 	OPENFILENAMEW ask{};
 	ask.lStructSize = sizeof ask;
 	ask.hwndOwner = GetActiveWindow();
-	ask.lpstrFilter = L"Tables, backglasses and ROM sets\0*.vpx;*.directb2s;*.zip\0All files\0*.*\0";
+	ask.lpstrFilter = L"Tables, backglasses and ROM sets\0*.vpx;*.vpt;*.directb2s;*.zip\0All files\0*.*\0";
 	ask.lpstrFile = names.data();
 	ask.nMaxFile = static_cast<DWORD>(names.size());
 	ask.lpstrTitle = L"Add Visual Pinball tables and ROM sets";
@@ -1237,7 +1238,7 @@ static VpxAction DrawVpxScreen(SDL_Window* window, const std::vector<Table>& tab
 	draw->AddText(look::Bold, look::Bold->FontSize, {p.x + inner, p.y + 18 * ui}, look::U32(look::Text),
 	              look::Fit(look::Bold, "Drag Visual Pinball tables and ROM sets into this window", words).c_str());
 	draw->AddText(look::Small, look::Small->FontSize, {p.x + inner, p.y + 18 * ui + look::Bold->FontSize + 8 * ui}, look::U32(look::Muted),
-	              look::Fit(look::Small, "Tables (.vpx), backglasses (.directb2s), ROM sets (.zip) or a whole pack as a .zip. They stay on this computer.", words).c_str());
+	              look::Fit(look::Small, "Tables (.vpx, .vpt), backglasses (.directb2s), ROM sets (.zip) or a whole pack as a .zip. They stay on this computer.", words).c_str());
 	ImGui::SetCursorPos({at.x + size.x - bw - inner, at.y + (dropH - ImGui::GetFrameHeight()) / 2});
 	if (look::Primary(chooseLabel))
 	{

@@ -6,6 +6,7 @@ build     ('convert', 'NAME.txt') for convert.py with wiring/NAME.txt, or the mo
 second    what that Builder's second file is: 'b2s' (backglass) or 'rom'
 rom       the ROM set as the user knows it; roms: the files needed (default: those of the wiring file)
 common    the ROM files have names that other machines use as well (gprom.bin): only the .zip with the set's name counts
+ending    .vpt for a table of Visual Pinball 8 or 9; the machine's newer tables are others and get the simple rules
 made_for  the version of the table the converter was made with: said when another one fails
 """
 
@@ -22,4 +23,6 @@ RECIPES = [
          rom='godzilla', made_for='Godzilla limited edition 2.6'),
     dict(id='CUEBALL', title='Cue Ball Wizard', maker='Gottlieb 1992', script=r'cueball\w*', build=('convert', 'cueball.txt'),
          rom='cueball', common=True, made_for='Cue Ball Wizard 5.0'),
+    dict(id='MEDIEVAL', title='Medieval Madness', maker='Williams 1997', script=r'mm_\w+', ending='.vpt',
+         build=('convert', 'medieval_madness.txt'), rom='mm_109c', made_for="JPSalas' Medieval Madness VP91x 2.4.3 (.vpt)"),
 ]

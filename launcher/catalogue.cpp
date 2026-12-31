@@ -29,6 +29,7 @@ namespace catalogue
 		{"SIMPSONS.DAT", "The Simpsons Pinball Party", 2003, "showfile=14736", "4.0 by Bigus1", "the ROM set simpprty.zip", "simpprty"},
 		{"GODZILLA.DAT", "Godzilla Remix (Limited Edition)", 2021, "/files/file/8449-", "2.6 by Marty02", "the ROM set godzilla.zip", "godzilla"},
 		{"CUEBALL.DAT", "Cue Ball Wizard", 1992, "showfile=14296", "5.0 by Bigus1", "the ROM set cueball.zip", "cueball"},
+		{"MEDIEVAL.DAT", "Medieval Madness", 1997, "", "VP91x 2.4.3 by JPSalas, a .vpt", "the ROM set mm_109c.zip", "mm_109c"},
 	};
 
 	std::vector<std::string> RomSets()

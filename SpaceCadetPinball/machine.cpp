@@ -43,7 +43,7 @@ namespace
 			{
 				B.Make95(game);
 				B.HasSound = false; // TODO its DCS sound board
-				BootTime = 20;
+				BootTime = 36; // it tests its big ROM for half a minute
 			}
 		}
 		bool Load(const std::string& cpu, const std::string&, const std::vector<std::string>& sound) override
