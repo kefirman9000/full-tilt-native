@@ -6,6 +6,12 @@
 
 **Game data is not included.** Copy your original game folders into `Put game files here` and start `FullTiltPinball.exe`: tables are found and sorted automatically.
 
+**New in 0.18.2: New York's newer table files**
+- The table's picture (the steel bar at the front, the side rails) and its sounds are in the table's own files, not in the program:
+  an update of the program does not bring them. New York's card now says so when its files are older ones.
+- A converted table's zip can be put into `Put game files here` as it is; the launcher unpacks it. With several copies of a table
+  there, the newest one counts.
+
 **New in 0.18.1: a classic side panel, the display above the table, no more double tables**
 - A table added by a version of the app that did not know it yet stood in the library a second time after an update, without its
   machine's ROM: no lights, no rules, ramps that did nothing. The launcher now moves it to its proper place, with its scores and
@@ -14,12 +20,6 @@
   art on top (for The Simpsons the machine's backglass, in its true proportions), under it the machine's display, the message box
   and a mission box with the scores. This needs a new conversion of the table.
 - New option for every table: the dot matrix display above the table (Options > Graphics > Dot Matrix Display > Above the table).
-
-**Also in 0.18.1: New York's newer table files**
-- The table's picture (the steel bar at the front, the side rails) and its sounds are in the table's own files, not in the program:
-  an update of the program does not bring them. New York's card now says so when its files are older ones.
-- A converted table's zip can be put into `Put game files here` as it is; the launcher unpacks it. With several copies of a table
-  there, the newest one counts.
 
 **New in 0.18.0: The Simpsons Pinball Party (Stern, 2003)**
 - A new table with its real rules, run by the machine's own program: display, music and speech, the living room on the upper
