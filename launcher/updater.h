@@ -3,6 +3,7 @@
 // downloads it and replaces the program files (never tables/ or "Put game files here"). The launcher does all that in
 // its own window; the new version runs from the next start, or at once when the user chooses to restart.
 #include <filesystem>
+#include <functional>
 #include <mutex>
 #include <string>
 
@@ -33,6 +34,8 @@ namespace updater
 	int CloseRunningPrograms(const std::filesystem::path& appDir, const std::string& except);
 	// Start a program from appDir with arguments; returns true if started
 	bool StartProgram(const std::filesystem::path& appDir, const std::string& exeName, const std::string& args);
+	// Download a file over HTTPS (Windows only) and wait for it; returns "" or what went wrong
+	std::string Download(const std::string& url, const std::filesystem::path& file, const std::function<void(float)>& progress);
 	// Run a command line without a window and wait for it (Windows); returns true on exit code 0
 	bool RunHidden(const std::string& commandLine, const std::string& workDir);
 }

@@ -32,6 +32,10 @@ jobs:
           cmake -S . -B build -A x64 -DCMAKE_WIN32_EXECUTABLE:BOOL=1 "-DFTN_VERSION=check"
           cmake --build build --config Release
 
+      - name: Converter for Visual Pinball tables
+        shell: pwsh
+        run: ./launcher/pack_converter.ps1
+
       - name: Sierra runtime compiles with MSVC
         # the same compiler and flags "Compile 3-D Ultra Pinball" uses (the recompiled game itself needs game files)
         shell: pwsh
@@ -53,7 +57,7 @@ jobs:
           cmake --build build
 
       - name: Python tools compile
-        run: python3 -m py_compile ft2/tools/*.py epic/tools/*.py sierra/tools/*.py
+        run: python3 -m py_compile ft2/tools/*.py epic/tools/*.py sierra/tools/*.py vpx/*.py
 
       - name: Sierra runtime compiles
         run: |
