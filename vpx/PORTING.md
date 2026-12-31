@@ -7,7 +7,8 @@ for the next table, and add to this file.
 ## The table's entry in recipes.py
 The launcher converts the user's own .vpx files with `library.py` (shipped as FullTiltTables.pyz) and does it again when the
 converter changes. A new table needs an entry in `recipes.py`, with the same id and .DAT name as in `KnownTables` in
-`launcher/launcher.cpp`. The version is a hash of the code a table uses, so every change to `convert.py` or `builder.py` makes
+`launcher/launcher.cpp`, and a line in `KnownList` in `launcher/catalogue.cpp`, with the page of the very version it was made
+with, so that users find that one under "Find tables". The version is a hash of the code a table uses, so every change to `convert.py` or `builder.py` makes
 the users' computers convert their tables again (a minute each): put changes together. A converter must work from a zip:
 read files that come with it through `library.source()`, never by a path next to `__file__`.
 Try it: `python3 vpx/library.py SOME_FOLDER`, with the files in `SOME_FOLDER/VPX tables`.

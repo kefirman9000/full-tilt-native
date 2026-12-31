@@ -9,6 +9,7 @@
 #include "imgui_impl_sdlrenderer.h"
 #include "updater.h"
 #include "vpx_tables.h"
+#include "catalogue.h"
 #include "../SpaceCadetPinball/ft_log.h"
 
 #include <algorithm>
@@ -1434,6 +1435,210 @@ static VpxAction DrawVpxScreen(SDL_Window* window, const std::vector<Table>& tab
 	return action;
 }
 
+// "Find tables": the community's list, what Full Tilt makes of each table, and the way to its page
+static VpxAction DrawFindScreen(const std::vector<Table>& tables, ImVec2 at, ImVec2 size, float ui)
+{
+	VpxAction action;
+	const float inner = 16 * ui, round = 10 * ui;
+	catalogue::Open(vpxtables::Home() / "_data");
+	auto state = catalogue::Poll();
+	static char words[128] = "";
+	static bool fullOnly = false;
+	static size_t asking = 0;
+	bool openVersions = false;
+
+	ImGui::SetCursorPos(at);
+	ImGui::SetNextItemWidth(std::min(340 * ui, size.x * 0.45f));
+	ImGui::InputTextWithHint("##search", "Search by name, maker or year", words, sizeof words);
+	ImGui::SameLine(0, 16 * ui);
+	ImGui::Checkbox("Full rules only", &fullOnly);
+	if (ImGui::IsItemHovered())
+		ImGui::SetTooltip("Tables that play with their real rules in Full Tilt. The others can be converted too, with simple rules.");
+	const char* pick = "Add new downloads by themselves";
+	float pickW = ImGui::GetFrameHeight() + ImGui::GetStyle().ItemInnerSpacing.x + ImGui::CalcTextSize(pick).x;
+	ImGui::SameLine(0, 16 * ui);
+	if (ImGui::GetCursorPosX() + pickW > at.x + size.x)
+		pick = "Add downloads"; // a small window
+	static int watch = -1;
+	if (watch < 0)
+		watch = vpxtables::WatchWanted();
+	bool on = watch == 1;
+	if (ImGui::Checkbox(pick, &on))
+	{
+		watch = on;
+		vpxtables::SetWatch(on);
+	}
+	if (ImGui::IsItemHovered())
+		ImGui::SetTooltip("When a table or a ROM set for one arrives in your Downloads folder, Full Tilt takes it in and converts it.\n"
+		                  "Other downloads are left alone.");
+	auto open = [](const catalogue::Version& v)
+	{
+		vpxtables::PageOpened();
+		SDL_OpenURL(v.url.c_str());
+	};
+
+	const float noteH = look::Small->FontSize + 8 * ui;
+	float top = at.y + ImGui::GetFrameHeight() + 12 * ui;
+	ImGui::SetCursorPos({at.x, top});
+	ImGui::BeginChild("find tables", {size.x, std::max(80 * ui, at.y + size.y - top - noteH)}, false);
+	auto& all = catalogue::Entries();
+	if (state != catalogue::State::Ready)
+	{
+		ImGui::Dummy({1, 16 * ui});
+		if (state == catalogue::State::Failed)
+		{
+			ImGui::TextColored(look::Red, "The list of tables could not be fetched: %s.", catalogue::Error().c_str());
+			if (ImGui::Button("Try again"))
+				catalogue::Open(vpxtables::Home() / "_data");
+		}
+		else
+			ImGui::TextDisabled("Fetching the list of tables...");
+	}
+	else
+	{
+		std::vector<size_t> shown;
+		std::vector<std::string> wanted;
+		{
+			auto text = catalogue::Lower(words) + " ";
+			std::string word;
+			for (char c : text)
+				if (c != ' ')
+					word += c;
+				else if (!word.empty())
+				{
+					wanted.push_back(word);
+					word.clear();
+				}
+		}
+		for (size_t n = 0; n < all.size(); n++)
+			if ((!fullOnly || !all[n].dat.empty()) &&
+				std::all_of(wanted.begin(), wanted.end(), [&](const std::string& word) { return all[n].search.find(word) != std::string::npos; }))
+				shown.push_back(n);
+		if (shown.empty())
+			ImGui::TextDisabled("No table like that in the list.");
+		const float high = 12 * ui + look::Bold->FontSize + 5 * ui + look::Small->FontSize + 12 * ui, step = high + 8 * ui;
+		const float wide = ImGui::GetContentRegionAvail().x - 6 * ui;
+		auto* draw = ImGui::GetWindowDrawList();
+		ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, {8 * ui, 0});
+		ImGuiListClipper clipper;
+		clipper.Begin(static_cast<int>(shown.size()), step);
+		while (clipper.Step())
+			for (int n = clipper.DisplayStart; n < clipper.DisplayEnd; n++)
+			{
+				auto& e = all[shown[n]];
+				ImGui::PushID(static_cast<int>(shown[n]));
+				bool full = !e.dat.empty(), have = false;
+				for (auto& t : tables)
+					have |= full && t.DataFound && Upper(t.Data) == e.dat;
+				auto start = ImGui::GetCursorPos();
+				auto a = ImGui::GetCursorScreenPos();
+				ImVec2 b{a.x + wide, a.y + high};
+				draw->AddRectFilled(a, b, look::U32(look::Card), round);
+				draw->AddRect(a, b, look::U32(full ? look::Gold : look::Line, full ? 0.5f : 1), round);
+
+				auto& best = e.versions.front();
+				bool direct = best.tested || e.versions.size() == 1;
+				bool several = e.versions.size() > 1;
+				char count[40];
+				std::snprintf(count, sizeof count, "Versions (%d)", static_cast<int>(e.versions.size()));
+				float buttons = (have ? ButtonWidth("Play") : 0) + (direct ? ButtonWidth("Open page") : 0) + (several ? ButtonWidth(count) : 0) +
+					8 * ui * (have + direct + several - 1);
+				float textW = wide - inner * 2 - buttons - 16 * ui;
+				float x = a.x + inner, y = a.y + 12 * ui;
+				auto title = look::Fit(look::Bold, e.name, textW);
+				draw->AddText(look::Bold, look::Bold->FontSize, {x, y}, look::U32(look::Text), title.c_str());
+				float after = look::Bold->CalcTextSizeA(look::Bold->FontSize, FLT_MAX, 0, title.c_str()).x + 12 * ui;
+				if (after + 60 * ui < textW)
+					draw->AddText(look::Small, look::Small->FontSize, {x + after, y + look::Bold->FontSize - look::Small->FontSize - 1 * ui},
+					              look::U32(look::Muted), look::Fit(look::Small, e.maker, textW - after).c_str());
+				y += look::Bold->FontSize + 5 * ui;
+				const char* label = have ? "In your library" : full ? "Full rules" : "Simple rules";
+				auto color = have ? look::Green : full ? look::Gold : look::Muted;
+				float r = look::Small->FontSize * 0.2f;
+				draw->AddCircleFilled({x + r, y + look::Small->FontSize * 0.55f}, r, look::U32(color));
+				draw->AddText(look::Small, look::Small->FontSize, {x + r * 2 + 6 * ui, y}, look::U32(color), label);
+				float used = r * 2 + 6 * ui + look::Small->CalcTextSizeA(look::Small->FontSize, FLT_MAX, 0, label).x + 14 * ui;
+				std::string about = full ? "Made for version " + e.madeFor + ". Also needs " + e.needs + "." :
+					several ? "by " + best.authors + " and more versions" : "by " + best.authors + ", " + best.site;
+				if (used + 40 * ui < textW)
+					draw->AddText(look::Small, look::Small->FontSize, {x + used, y}, look::U32(look::Muted, 0.85f),
+					              look::Fit(look::Small, about, textW - used).c_str());
+
+				float bx = start.x + wide - inner - buttons, by = start.y + (high - ImGui::GetFrameHeight()) / 2;
+				if (have)
+				{
+					ImGui::SetCursorPos({bx, by});
+					if (look::Primary("Play"))
+						action.play = e.dat;
+					bx += ButtonWidth("Play") + 8 * ui;
+				}
+				if (direct)
+				{
+					ImGui::SetCursorPos({bx, by});
+					if (full && !have ? look::Primary("Open page") : ImGui::Button("Open page"))
+						open(best);
+					if (ImGui::IsItemHovered())
+						ImGui::SetTooltip("%s", best.url.c_str());
+					bx += ButtonWidth("Open page") + 8 * ui;
+				}
+				if (several)
+				{
+					ImGui::SetCursorPos({bx, by});
+					if (ImGui::Button(count))
+					{
+						asking = shown[n];
+						openVersions = true;
+					}
+				}
+				ImGui::SetCursorPos({start.x, start.y + step});
+				ImGui::PopID();
+			}
+		clipper.End();
+		ImGui::PopStyleVar();
+	}
+	if (openVersions)
+		ImGui::OpenPopup("versions");
+	ImGui::SetNextWindowSizeConstraints({0, 0}, {std::max(300 * ui, size.x - 40 * ui), 420 * ui});
+	if (ImGui::BeginPopup("versions"))
+	{
+		if (asking < all.size())
+		{
+			auto& e = all[asking];
+			ImGui::PushFont(look::Bold);
+			ImGui::TextUnformatted(e.name.c_str());
+			ImGui::PopFont();
+			if (!e.dat.empty())
+				ImGui::TextDisabled("Full rules need version %s. Others may not convert.", e.madeFor.c_str());
+			for (size_t n = 0; n < e.versions.size(); n++)
+			{
+				auto& v = e.versions[n];
+				ImGui::PushID(static_cast<int>(n));
+				if (v.tested ? look::Primary("Open page") : ImGui::Button("Open page"))
+				{
+					open(v);
+					ImGui::CloseCurrentPopup();
+				}
+				ImGui::SameLine();
+				ImGui::AlignTextToFramePadding();
+				auto text = v.name + "  by " + v.authors + "  (" + v.site + ")" + (v.about.empty() ? "" : "  " + v.about);
+				ImGui::TextUnformatted(look::Fit(look::Body, text, std::max(200 * ui, size.x - 240 * ui)).c_str());
+				ImGui::PopID();
+			}
+		}
+		else
+			ImGui::CloseCurrentPopup();
+		ImGui::EndPopup();
+	}
+	ImGui::EndChild();
+	ImGui::SetCursorPos({at.x, at.y + size.y - noteH + 6 * ui});
+	ImGui::PushFont(look::Small);
+	const std::string note = "Pages open in your browser; most sites want you to sign in there. The tables are their authors' work. "
+		"List: Virtual Pinball Spreadsheet, made by the community.";
+	ImGui::TextDisabled("%s", look::Fit(look::Small, note, size.x).c_str());
+	ImGui::PopFont();
+	return action;
+}
+
 // True once the game started from the launcher has closed (then the launcher window comes back)
 static bool GameJustClosed()
 {
@@ -1975,6 +2180,7 @@ int main(int argc, char** argv)
 	bool updateLater = false, restartLater = false, askedForUpdates = false;
 	bool cleaned = false;
 	bool vpxScreen = commandLine.find("--vpx") != std::string::npos; // which of the two screens is shown
+	bool vpxFind = commandLine.find("--find") != std::string::npos;  // its half with the list of tables to get
 	bool tablesWaiting = false;                                      // converted while a table was played
 	std::vector<fs::path> dropped;
 	if (auto test = getenv("FTN_DROP")) // development: a file or folder, as if it were dropped on the window
@@ -1987,7 +2193,8 @@ int main(int argc, char** argv)
 			ImGui_ImplSDL2_ProcessEvent(&event);
 			if (event.type == SDL_QUIT)
 				running = false;
-			if (event.type == SDL_KEYDOWN && event.key.keysym.sym == SDLK_ESCAPE)
+			if (event.type == SDL_KEYDOWN && event.key.keysym.sym == SDLK_ESCAPE && !ImGui::GetIO().WantTextInput &&
+				!ImGui::IsPopupOpen("", ImGuiPopupFlags_AnyPopupId | ImGuiPopupFlags_AnyPopupLevel))
 				running = false;
 			if (event.type == SDL_DROPFILE)
 			{
@@ -2002,6 +2209,7 @@ int main(int argc, char** argv)
 		if (!dropped.empty())
 		{
 			vpxScreen = true;
+			vpxFind = false;
 			vpxtables::Take(dropped);
 			dropped.clear();
 		}
@@ -2160,8 +2368,13 @@ int main(int argc, char** argv)
 				ImGui::PopTextWrapPos();
 				ImGui::PopFont();
 				ImGui::Separator();
-				if (ImGui::MenuItem("Visual Pinball tables and ROM sets"))
+				if (ImGui::MenuItem("Find Visual Pinball tables"))
+					vpxScreen = vpxFind = true;
+				if (ImGui::MenuItem("Your Visual Pinball tables and ROM sets"))
+				{
 					vpxScreen = true;
+					vpxFind = false;
+				}
 				if (ImGui::MenuItem("Open the \"Put game files here\" folder"))
 					OpenFolder(dropDir);
 				if (ImGui::MenuItem("Scan for new game files"))
@@ -2237,7 +2450,7 @@ int main(int argc, char** argv)
 		{
 			auto update = updater::Get();
 			ImVec4 color = look::Muted;
-			std::string text = vpxScreen ? "Your Visual Pinball tables. They are kept up to date by themselves." : "Click a table to play. Right-click it to move or hide it.";
+			std::string text = vpxScreen ? vpxFind ? "Open a table's page, download it there, and it is added by itself." : "Your Visual Pinball tables. They are kept up to date by themselves." : "Click a table to play. Right-click it to move or hide it.";
 			float progress = -1;
 			const char *yes = nullptr, *no = nullptr; // the buttons
 			std::function<void()> onYes, onNo;
@@ -2353,6 +2566,17 @@ int main(int argc, char** argv)
 				no = update.state == updater::State::Checking ? nullptr : "Close";
 				onNo = [&]() { askedForUpdates = false; };
 			}
+			else if (vpxFind && vpxScreen)
+				for (auto& row : vpxtables::Rows)
+					if (row.state == "missing") // the table came, its ROM set did not
+					{
+						color = look::Amber;
+						text = row.title + ": " + row.message;
+						std::string here = " Drop it here."; // that is the other half's place
+						if (text.size() > here.size() && text.compare(text.size() - here.size(), here.size(), here) == 0)
+							text.resize(text.size() - here.size());
+						break;
+					}
 			std::replace(text.begin(), text.end(), '\n', ' ');
 
 			bool quiet = color.x == look::Muted.x && color.y == look::Muted.y;
@@ -2430,7 +2654,23 @@ int main(int argc, char** argv)
 		if (vpxScreen)
 		{
 			float from = barY + barH + 12 * ui;
-			auto wish = DrawVpxScreen(window, tables, {pad, from}, {contentW, h - footerH - from - 12 * ui}, ui);
+			// its two halves
+			static const char* const halves[] = {"My tables", "Find tables"};
+			ImGui::SetCursorPos({pad, from});
+			for (int n = 0; n < 2; n++)
+			{
+				if (n)
+					ImGui::SameLine(0, 6 * ui);
+				bool here = vpxFind == (n == 1);
+				ImGui::PushStyleColor(ImGuiCol_Button, here ? look::CardHover : look::Bg);
+				ImGui::PushStyleColor(ImGuiCol_Text, here ? look::Gold : look::Muted);
+				if (ImGui::Button(halves[n]))
+					vpxFind = n == 1;
+				ImGui::PopStyleColor(2);
+			}
+			from += ImGui::GetFrameHeight() + 10 * ui;
+			ImVec2 room{contentW, h - footerH - from - 12 * ui};
+			auto wish = vpxFind ? DrawFindScreen(tables, {pad, from}, room, ui) : DrawVpxScreen(window, tables, {pad, from}, room, ui);
 			if (!wish.play.empty())
 				for (auto& t : tables)
 					if (Upper(t.Data) == Upper(wish.play))
@@ -2742,6 +2982,7 @@ int main(int argc, char** argv)
 	}
 
 	vpxtables::Stop();
+	catalogue::Stop();
 	ImGui_ImplSDLRenderer_Shutdown();
 	ImGui_ImplSDL2_Shutdown();
 	ImGui::DestroyContext();

@@ -300,6 +300,7 @@ add_executable(FullTiltLauncher
         launcher/launcher.cpp
         launcher/updater.cpp
         launcher/vpx_tables.cpp
+        launcher/catalogue.cpp
         SpaceCadetPinball/ft_log.cpp
         SpaceCadetPinball/imgui.cpp
         SpaceCadetPinball/imgui_draw.cpp

@@ -226,10 +226,8 @@ namespace updater
 		out.close();
 		return out ? "" : "could not write " + file.filename().string();
 #else
-		(void)url;
-		(void)file;
 		(void)progress;
-		return "downloads are Windows only";
+		return RunHidden("curl -fsSL -m 120 -o \"" + file.string() + "\" \"" + url + "\"", ".") ? "" : "no connection";
 #endif
 	}
 

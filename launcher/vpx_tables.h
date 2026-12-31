@@ -22,6 +22,11 @@ namespace vpxtables
 
 	// Files and folders dropped on the window, or chosen: copied to where they belong, then looked at
 	void Take(const std::vector<std::filesystem::path>& dropped);
+	// New downloads: tables, backglasses and ROM sets for them that arrive in the user's Downloads folder are taken in by
+	// themselves. It begins with the first page opened from "Find tables", unless the user said no.
+	bool WatchWanted();
+	void SetWatch(bool on);
+	void PageOpened();
 	void Check();                     // look at the files, convert what needs it
 	void Again(const std::string& id);
 	void Forget(const std::string& id); // delete the kept .vpx

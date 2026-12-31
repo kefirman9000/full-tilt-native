@@ -1,5 +1,6 @@
 #include "vpx_tables.h"
 #include "updater.h"
+#include "catalogue.h"
 #include "../SpaceCadetPinball/ft_log.h"
 
 #include <algorithm>
@@ -9,6 +10,7 @@
 #include <cstdlib>
 #include <fstream>
 #include <iterator>
+#include <map>
 #include <mutex>
 #include <set>
 #include <sstream>
@@ -17,6 +19,7 @@
 #ifdef _WIN32
 #define NOMINMAX
 #include <windows.h>
+#include <shlobj.h>
 #else
 #include <csignal>
 #include <fcntl.h>
@@ -66,7 +69,14 @@ namespace vpxtables
 
 	static std::string Ending(const fs::path& p) { return Lower(p.extension().u8string()); }
 
-	void Init(const fs::path& basePath) { base = basePath; }
+	static void ResumeWatch();
+
+	void Init(const fs::path& basePath)
+	{
+		base = basePath;
+		ResumeWatch();
+	}
+
 	fs::path Home() { return base / "VPX tables"; }
 	fs::path Ready() { return Home() / "_data" / "ready"; }
 
@@ -416,7 +426,34 @@ namespace vpxtables
 				gotGameFiles = true;
 			}
 			else if (end == ".7z" || end == ".rar")
-				Complain("Unpack " + path.filename().u8string() + " first, then drop in what was inside.");
+			{
+				// newer Windows can unpack these
+				auto temp = Home() / "_data" / "work_unpack";
+				fs::remove_all(temp, ec);
+				fs::create_directories(temp, ec);
+				Say("Unpacking " + path.filename().u8string() + "...");
+#ifdef _WIN32
+				auto tar = "\"" + std::string(getenv("SystemRoot") ? getenv("SystemRoot") : "C:\\Windows") + "\\System32\\tar.exe\"";
+#else
+				std::string tar = "bsdtar";
+#endif
+				bool any = false;
+				if (updater::RunHidden(tar + " -xf \"" + path.u8string() + "\"", temp.u8string()))
+					for (auto it = fs::recursive_directory_iterator(temp, ec); it != fs::recursive_directory_iterator(); it.increment(ec))
+					{
+						if (ec)
+							break;
+						auto inside = Ending(it->path());
+						if (it->is_regular_file(ec) && (inside == ".vpx" || inside == ".directb2s" || inside == ".zip"))
+						{
+							Copy(it->path(), Home());
+							any = gotTables = true;
+						}
+					}
+				fs::remove_all(temp, ec);
+				if (!any)
+					Complain("Unpack " + path.filename().u8string() + " first, then drop in what was inside.");
+			}
 			else if (end == ".vpt")
 				Complain("This is an old Visual Pinball 9 table. Only .vpx tables can be converted.");
 			else if (end == ".dat" || end == ".exe")
@@ -497,9 +534,145 @@ namespace vpxtables
 		});
 	}
 
+	// ---- new downloads ----
+
+	static bool watching = false, pageOpened = false;
+	static fs::path downloads;
+	static fs::file_time_type since;                     // files older than this were there before
+	static std::map<std::string, uintmax_t> sizes;       // at the last look: a file still growing is not ready
+	static std::set<std::string> looked;                 // done, or not for us
+	static std::chrono::steady_clock::time_point lastLook;
+
+	static fs::path WatchFile() { return Home() / "_data" / "downloads.txt"; }
+
+	static std::string WatchSetting()
+	{
+		std::ifstream in(WatchFile());
+		std::string word;
+		in >> word;
+		return word;
+	}
+
+	static fs::path DownloadsFolder()
+	{
+#ifdef _WIN32
+		PWSTR path = nullptr;
+		fs::path folder;
+		if (SUCCEEDED(SHGetKnownFolderPath(FOLDERID_Downloads, 0, nullptr, &path)))
+			folder = path;
+		CoTaskMemFree(path);
+		return folder;
+#else
+		return getenv("HOME") ? fs::path(getenv("HOME")) / "Downloads" : fs::path();
+#endif
+	}
+
+	static void SaveWatch(bool on)
+	{
+		std::error_code ec;
+		fs::create_directories(WatchFile().parent_path(), ec);
+		// and when it was: what arrives while the launcher is closed is found at the next start
+		std::ofstream(WatchFile()) << (on ? "on " : "off ") << fs::file_time_type::clock::now().time_since_epoch().count() << "\n";
+	}
+
+	static void StartWatch(fs::file_time_type from)
+	{
+		downloads = DownloadsFolder();
+		since = from;
+		sizes.clear();
+		looked.clear();
+		watching = !downloads.empty();
+	}
+
+	bool WatchWanted() { return WatchSetting() != "off"; }
+
+	void SetWatch(bool on)
+	{
+		SaveWatch(on);
+		if (on)
+			StartWatch(fs::file_time_type::clock::now());
+		else
+			watching = false;
+	}
+
+	void PageOpened()
+	{
+		pageOpened = true;
+		if (!watching && WatchWanted())
+			SetWatch(true);
+	}
+
+	static void ResumeWatch()
+	{
+		std::ifstream in(WatchFile());
+		std::string word;
+		long long when = 0;
+		if (in >> word >> when && word == "on")
+			StartWatch(fs::file_time_type(fs::file_time_type::duration(when)));
+	}
+
+	// a table or something for one? Other downloads are left alone.
+	static bool ForUs(const fs::path& file)
+	{
+		auto end = Ending(file);
+		if (end == ".vpx" || end == ".directb2s")
+			return true;
+		if (end == ".7z" || end == ".rar")
+			return pageOpened; // what is in it shows when it is unpacked
+		if (end != ".zip")
+			return false;
+		if (ZipHas(file, ".vpx") || ZipHas(file, ".directb2s"))
+			return true;
+		auto name = Lower(file.stem().u8string());
+		for (auto& rom : catalogue::RomSets()) // "tz_94ch.zip", "tz_94ch (1).zip"
+			if (name == rom || name.rfind(rom + " ", 0) == 0 || name.rfind(rom + "(", 0) == 0)
+				return true;
+		return false;
+	}
+
+	static void LookAtDownloads()
+	{
+		std::vector<fs::path> found;
+		std::map<std::string, uintmax_t> now;
+		std::error_code ec;
+		for (auto it = fs::directory_iterator(downloads, ec); !ec && it != fs::directory_iterator(); it.increment(ec))
+		{
+			std::error_code fileError;
+			auto name = it->path().filename().u8string();
+			if (looked.count(name) || !it->is_regular_file(fileError))
+				continue;
+			auto written = it->last_write_time(fileError);
+			if (fileError || written < since)
+				continue;
+			auto size = it->file_size(fileError);
+			auto before = sizes.find(name);
+			if (fileError || size == 0 || before == sizes.end() || before->second != size)
+			{
+				now[name] = size;
+				continue;
+			}
+			looked.insert(name);
+			if (ForUs(it->path()))
+				found.push_back(it->path());
+		}
+		sizes = now;
+		if (found.empty())
+			return;
+		auto folders = Folders();
+		if (std::find(folders.begin(), folders.end(), downloads.u8string()) != folders.end())
+			Check(); // it is read where it is
+		else
+			Take(found);
+	}
+
 	News Poll()
 	{
 		auto news = News::None;
+		if (watching && std::chrono::steady_clock::now() - lastLook > std::chrono::seconds(2))
+		{
+			lastLook = std::chrono::steady_clock::now();
+			LookAtDownloads();
+		}
 		if (working && finished)
 		{
 			worker.join();
@@ -595,6 +768,8 @@ namespace vpxtables
 
 	void Stop()
 	{
+		if (watching)
+			SaveWatch(true);
 		if (running)
 		{
 			// a table half done is made again at the next start
