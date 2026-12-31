@@ -3,6 +3,7 @@
 
 #include "TBall.h"
 #include "TFlipperEdge.h"
+#include "pb.h"
 
 
 void RectF::Merge(RectF aabb)
@@ -251,11 +252,40 @@ vector2 maths::vector_mul(const vector2& vec1, float val)
 float maths::basic_collision(TBall* ball, vector2* nextPosition, vector2* direction, float elasticity, float smoothness,
                              float threshold, float boost)
 {
+	const vector2 before{ball->Position.X, ball->Position.Y};
 	ball->Position.X = nextPosition->X + direction->X * 0.0005f;
 	ball->Position.Y = nextPosition->Y + direction->Y * 0.0005f;
 
 	// Project ball direction on collision rebound direction
 	auto reboundProj = -DotProduct(*direction, ball->Direction);
+
+	// Converted tables: the slower a ball meets something the less it bounces, as with a real one; one that is only pressed
+	// against it by gravity (about 0.2 a step) does not bounce at all. With the full bounce at any speed a ball lying on a
+	// held flipper was thrown up again in every step and never came to rest.
+	const float still = 0.4f, lively = 1.6f;
+	auto impact = reboundProj * ball->Speed;
+	if (pb::VpxTable && reboundProj > 0 && impact < lively && impact < threshold)
+	{
+		auto part = std::max(0.0f, (impact - still) / (lively - still));
+		// lying against it already, no farther off than a touch leaves it: it has not moved, so it is not put back either
+		auto gap = (before.X - nextPosition->X) * direction->X + (before.Y - nextPosition->Y) * direction->Y;
+		if (part == 0 && gap > 0.0001f && gap < 0.0006f)
+		{
+			ball->Position.X = before.X;
+			ball->Position.Y = before.Y;
+		}
+		vector2 along{(ball->Direction.X + reboundProj * direction->X) * ball->Speed,
+		              (ball->Direction.Y + reboundProj * direction->Y) * ball->Speed};
+		auto slide = normalize_2d(along);
+		// what the many small bounces took from its way along the wall in sum, it loses by rubbing
+		auto rub = (1 - elasticity) * (part + (1 - part) / (1 + elasticity));
+		slide = std::max(0.0f, slide - rub * impact * std::min(1.0f, slide / 0.8f)); // it rolls: nothing holds it on a slope
+		auto away = impact * elasticity * part;
+		ball->Direction.X = along.X * slide + direction->X * away;
+		ball->Direction.Y = along.Y * slide + direction->Y * away;
+		ball->Speed = normalize_2d(ball->Direction);
+		return impact;
+	}
 	if (reboundProj < 0)
 	{
 		// Negative projection means no rebound, both direction vectors point the same way.

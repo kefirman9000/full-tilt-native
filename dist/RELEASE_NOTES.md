@@ -6,9 +6,11 @@
 
 **Game data is not included.** Copy your original game folders into `Put game files here` and start `FullTiltPinball.exe`: tables are found and sorted automatically.
 
-**New in 0.18.5: a new steel ball, and new table files always replace the old ones**
+**New in 0.18.5: a new steel ball, a ball that lies still, and new table files always replace the old ones**
+- Converted tables: a ball held on a raised flipper lies still instead of trembling, and is no longer sent back to the plunger as
+  "stuck". Slow touches hardly bounce now, and a bounce no longer gives the ball extra way.
 - Converted tables: the standard ball is polished steel with two lamps in it, in the manner of Marble Drop's steel marble. Full
-  Tilt's and Space Cadet's tables keep their own ball.
+  Tilt's and Space Cadet's tables keep their own ball. Options > Ball has one like Full Tilt's as well.
 - The newest conversion of a table now always wins, whatever its file date and wherever older copies still lie; a table's zip may
   also be put straight into the tables folder. A card with older files says so.
 
