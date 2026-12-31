@@ -1,0 +1,67 @@
+# Godzilla (Sega 1998), for the Visual Pinball table "Godzilla limited edition 2.6" and the ROM set godzilla: what the script does
+# not say plainly. The lines are explained in ../WIRING.md. Coils and switches are the machine's own numbers.
+board whitestar
+cpu gdzcpu.205
+display gzdspa.200
+sound gdzu7.100 gdzu17.100 gdzu21.100 gdzu36.100 gdzu37.100
+flipper coil15 LeftFlipper
+flipper coil16 RightFlipper
+flipper coil15 LeftFlipperH
+
+balls 4
+trough 14 13 12 11
+serve 1 15
+lane 16
+launch 2 5200
+launchbutton 53
+ram 01f1 01f1 01f2 154c 5
+
+# the three balls in the horseshoe round the tower: the ball in play knocks at its ends
+loose 245 636
+loose 465 559
+loose 268 461
+pen 500 702 496 561 469 445 390 391 295 397 250 416 195 484 187 519 212 626 248 754 318 738 268 613 265 530 341 455 422 531 437 702
+zone 41 268 700 20 0
+
+# the ramp under the flying saucer: at its top the table puts the ball onto the spiral (K2, K3), which ends in the left inlane
+mouth right_ramp 589 625 685 655
+way right_ramp 0 rail spiral : RampH
+way spiral 250 drop 0 1 600 : -RampD -RampD1 -RampD002
+contact spiral 28 470 512
+
+# into the tower (K5): out behind it (K6), down the bridge; its end swings with coil 17
+hole tower 370 668 28
+way tower 250 fork 17 bridge long_wire : -RampG
+contact tower 26 220 606
+way bridge 200 drop 0.07 1 400 : -Rampexitpont
+way long_wire 250 drop 0 1 600 : -RampGB -RampGB001
+
+# the hole behind the switch 24 (K9): two seconds later the ball comes out above (K10)
+skip sw24
+hole mecha 773 1237 30 0 24
+rail mecha 300 hold mecha
+points mecha 773 1237 0 773 1225 0
+hold mecha 0 792 946 57 0 rail mecha_out
+after mecha 2
+rail mecha_out 900 drop -0.4 0.9 900
+points mecha_out 792 946 57 747 1037 75
+
+spinner 46 124 801 210 779
+spinner 62 543 438 621 459
+spinner 62 96 1262 180 1232
+
+# cvpmMagnet's numbers from the script
+magnet 3 348 271 70 100 0 grab
+magnet 14 120 1041 40 100 0 grab
+magnet 4 265 1101 125 2 0 pull
+magnet 5 480 1276 125 2 0 pull
+
+# the top of the orbit's inner wall is level, and the gate to its right lets nothing back: a ball that comes to rest there rolls
+# off to the left (APPROXIMATION)
+push 465 268 100 -1 0 300
+# the same on the walls round the hole with the two seconds
+push 747 1061 32 -1 0.3 250
+push 735 957 35 1 0.5 250
+
+# the side panel: the right half of the desktop backdrop, squeezed there (the ball in the maker's sign is round)
+panel godzillaback 0.537 0.09 1 0.67 1.25

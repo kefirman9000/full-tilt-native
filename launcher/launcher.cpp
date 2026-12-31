@@ -123,6 +123,7 @@ static const KnownTable KnownTables[] =
 	{"NEWYORK.DAT", "NewYork", "New York", "Gottlieb 1976", "Playable - full original rules", true, 70},
 	{"ADDAMS.DAT", "AddamsFamily", "The Addams Family", "Bally 1992", "Playable - the machine's own program", true, 80},
 	{"TWILIGHT.DAT", "TwilightZone", "Twilight Zone", "Bally 1993", "Playable - the machine's own program", true, 90},
+	{"GODZILLA.DAT", "Godzilla", "Godzilla", "Sega 1998", "Playable - the machine's own program", true, 97},
 	{"SIMPSONS.DAT", "SimpsonsPinballParty", "The Simpsons Pinball Party", "Stern 2003", "Playable - the machine's own program", true, 95},
 	{"PINBALL.DAT", "SpaceCadetWindows", "3D Pinball Space Cadet", "Windows XP Pinball", "Playable - full original rules", false, 45},
 };
@@ -830,7 +831,7 @@ static const char* const OldFilesStatus = "Older table files: get NewYork-table.
 static bool OldConversion(const Table& t)
 {
 	auto dat = Upper(t.Data);
-	return t.DataFound && (dat == "ADDAMS.DAT" || dat == "SIMPSONS.DAT" || dat == "TWILIGHT.DAT") &&
+	return t.DataFound && (dat == "ADDAMS.DAT" || dat == "SIMPSONS.DAT" || dat == "TWILIGHT.DAT" || dat == "GODZILLA.DAT") &&
 		ConvertedAt(t.Folder / t.Data).empty();
 }
 

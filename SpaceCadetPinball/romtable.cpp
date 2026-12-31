@@ -71,7 +71,7 @@ namespace
 	struct Mouth { std::string Way; float Ax, Ay, Bx, By; int Level; };      // entered from the right of A->B, seen from above
 	struct Hole { std::string Way; float X, Y, Reach; int Level, Number; };  // Number: a switch it closes for a moment
 	struct Zone { int Number; float X, Y, Reach; int Level; };
-	struct Holder { int Number; Spot At; int Coil; Goal Then; std::string Next; TBall* Ball; float Since; };
+	struct Holder { int Number; Spot At; int Coil; Goal Then; std::string Next; TBall* Ball; float Since, Wait; };
 	struct Magnet { int Coil; float X, Y, Size, Strength; int Level; bool Grab, Once, On; };
 	struct Exit { int Level; float Ax, Ay, Bx, By; Goal Then; };             // an upper playfield's edge
 
@@ -89,6 +89,10 @@ namespace
 		std::vector<Zone> Zones;
 		std::vector<Magnet> Magnets;
 		std::vector<Exit> Exits;
+		std::vector<Spot> Pen;     // the outline of the part where they live
+		struct Push { float X, Y, Reach, Dx, Dy, Speed; };
+		std::vector<Push> Pushes;  // where a ball at rest rolls off
+		std::vector<Spot> Loose;   // balls that live in a closed off part of the playfield, besides those in play
 		struct DropTarget { std::string Name; int Number, Up, Down; bool Fallen; };
 		std::vector<DropTarget> Drops;
 		struct Spinner { int Number; float Ax, Ay, Bx, By; float Turns, In; };
@@ -105,6 +109,7 @@ namespace
 		std::map<int, std::string> CoilSounds;
 		int Balls = 3, Outhole = 0, OutholeCoil = 0, ServeCoil = 0, Lane = 0, MetalBall = 0;
 		int ServeSwitch = 0;        // closes for a moment while a ball is served
+		int LaunchButton = 0;       // the switch of a button in the plunger's place
 		int LaunchCoil = 0;         // shoots the ball out of the plunger lane
 		float LaunchSpeed = 0;
 		int AutoCoil = 0;           // with it on, a served ball goes to the holder AutoHold
@@ -131,6 +136,7 @@ namespace
 	std::vector<Rider> Riders;
 	std::map<TBall*, float> NotBefore; // a ball just let go is not caught again at once
 	std::map<TBall*, Spot> Before;     // where each ball was at the last update
+	std::map<TBall*, Spot> LooseBalls; // and where they lay at first
 	std::set<TBall*> White;            // Twilight Zone's ceramic ball: no magnet pulls it, some switches don't feel it
 	std::deque<bool> Trough, Store;    // true: the white one. The trough's front is the one served next
 	std::deque<bool> Outhole;
@@ -293,6 +299,8 @@ namespace
 			W.Captives.push_back(c);
 			return good;
 		}
+		if (key == "launchbutton")
+			return static_cast<bool>(in >> W.LaunchButton);
 		if (key == "servehold")
 			return static_cast<bool>(in >> W.AutoCoil >> W.AutoHold);
 		if (key == "lane")
@@ -395,6 +403,29 @@ namespace
 		}
 		if (key == "behind") // behind NAME NEXT: a ball in NAME rolls on to NEXT as soon as that is free
 			return static_cast<bool>(in >> name) && W.Holders.count(name) && static_cast<bool>(in >> W.Holders[name].Next);
+		if (key == "after") // after NAME seconds: a ball in NAME is let go by itself after that time
+			return static_cast<bool>(in >> name) && W.Holders.count(name) && static_cast<bool>(in >> W.Holders[name].Wait);
+		if (key == "pen") // pen x y x y ...
+		{
+			Spot p;
+			while (in >> p.X >> p.Y)
+				W.Pen.push_back(p);
+			return W.Pen.size() > 2;
+		}
+		if (key == "push") // push x y reach dx dy speed
+		{
+			Wiring::Push p{};
+			bool good = static_cast<bool>(in >> p.X >> p.Y >> p.Reach >> p.Dx >> p.Dy >> p.Speed);
+			W.Pushes.push_back(p);
+			return good;
+		}
+		if (key == "loose") // loose x y
+		{
+			Spot p;
+			bool good = static_cast<bool>(in >> p.X >> p.Y);
+			W.Loose.push_back(p);
+			return good;
+		}
 		if (key == "magnet") // magnet coil x y size strength level grab|once
 		{
 			Magnet m{};
@@ -769,17 +800,19 @@ namespace
 		return (side(was.X, was.Y, now.X, now.Y, ax, ay) > 0) != (side(was.X, was.Y, now.X, now.Y, bx, by) > 0);
 	}
 
-	bool OnFloor(float x, float y)
+	bool Inside(const std::vector<Spot>& outline, float x, float y)
 	{
 		bool inside = false;
-		for (size_t k = 0, j = W.Floor.size() - 1; k < W.Floor.size(); j = k++)
+		for (size_t k = 0, j = outline.size() - 1; k < outline.size(); j = k++)
 		{
-			auto &a = W.Floor[k], &b = W.Floor[j];
+			auto &a = outline[k], &b = outline[j];
 			if ((a.Y > y) != (b.Y > y) && x < (b.X - a.X) * (y - a.Y) / (b.Y - a.Y) + a.X)
 				inside = !inside;
 		}
 		return inside;
 	}
+
+	bool OnFloor(float x, float y) { return Inside(W.Floor, x, y); }
 
 	bool Catch(TBall* ball, const Spot& was, const Spot& now, int level, float speed) // into a ramp, a hole, or off its level
 	{
@@ -838,7 +871,7 @@ namespace
 			if (level)
 				ball->Position.Z = W.Heights[level] * Scale + ball->Radius;
 			float speed = ball->Speed / Scale;
-			if (level == 0 && now.Y > W.DrainY && now.X < W.DrainRight) // past the drain's line at its very end
+			if (level == 0 && now.Y > W.DrainY && now.X < W.DrainRight && !LooseBalls.count(ball)) // past the drain's line at its very end
 			{
 				Outhole.push_back(White.count(ball) > 0);
 				Forget(ball);
@@ -905,11 +938,24 @@ namespace
 		}
 	}
 
+	void PushOff()
+	{
+		for (auto& push : W.Pushes)
+			for (auto ball : Table->BallList)
+			{
+				if (!ball->ActiveFlag || ball->CollisionComp || LevelOf(ball) || ball->Speed / Scale > 60)
+					continue;
+				auto at = OnTable(ball);
+				if (std::hypot(at.X - push.X, at.Y - push.Y) < push.Reach)
+					Release(ball, at, push.Dx, push.Dy, push.Speed, 0);
+			}
+	}
+
 	int Accounted() // every ball that is somewhere
 	{
 		int count = static_cast<int>(Trough.size() + Outhole.size() + Store.size()) + (ServeIn > 0 ? 1 : 0) + (OutholeKick > 0 ? 1 : 0);
 		for (auto ball : Table->BallList)
-			count += ball->ActiveFlag ? 1 : 0;
+			count += ball->ActiveFlag && !LooseBalls.count(ball) ? 1 : 0;
 		return count;
 	}
 
@@ -988,7 +1034,7 @@ namespace
 			std::string where;
 			bool white = false;
 			for (auto& last : Before)
-				if (!last.first->ActiveFlag)
+				if (!last.first->ActiveFlag && !LooseBalls.count(last.first))
 				{
 					where += " " + std::to_string(static_cast<int>(last.second.X)) + "," + std::to_string(static_cast<int>(last.second.Y));
 					white |= White.erase(last.first) > 0;
@@ -999,10 +1045,72 @@ namespace
 		}
 		int active = 0;
 		for (auto ball : Table->BallList)
-			active += ball->ActiveFlag ? 1 : 0;
+			active += ball->ActiveFlag && !LooseBalls.count(ball) ? 1 : 0;
 		Table->MultiballCount = active;
 		if (active)
 			Table->BallInDrainFlag = 0;
+	}
+
+	// The balls that live in their own part of the playfield. The engine may not take them for stuck ones, and one that is
+	// gone all the same is put back
+	void WatchLoose()
+	{
+		if (W.Loose.empty())
+			return;
+		if (!W.Pen.empty())
+		{
+			auto balls = Table->BallList;
+			for (auto ball : balls)
+			{
+				if (!ball->ActiveFlag || ball->CollisionComp)
+					continue;
+				auto at = OnTable(ball);
+				bool in = Inside(W.Pen, at.X, at.Y), loose = LooseBalls.count(ball) > 0;
+				if (loose && !in)
+				{
+					// one resting in the gap between the posts stands out of it a little
+					float nearest = 1e9f;
+					for (size_t k = 0, j = W.Pen.size() - 1; k < W.Pen.size(); j = k++)
+						nearest = std::min(nearest, Nearest(W.Pen[j], W.Pen[k], at.X, at.Y));
+					if (nearest > 30)
+					{
+						Note("a loose ball got out at " + std::to_string(static_cast<int>(at.X)) + " " + std::to_string(static_cast<int>(at.Y)) + ", before " + std::to_string(static_cast<int>(Before[ball].X)) + " " + std::to_string(static_cast<int>(Before[ball].Y)));
+						ball->HasGroupFlag = false;
+						LooseBalls.erase(ball);
+						Forget(ball);
+					}
+				}
+				else if (!loose && in && ball->Speed / Scale < 100) // it lies among them: out again, at the end it is nearest to
+				{
+					Note("the ball in play got among the loose ones");
+					Release(ball, {at.X > 350 ? 468.0f : 285.0f, at.X > 350 ? 745.0f : 785.0f, 0}, 0, 1, 200, 0);
+				}
+			}
+		}
+		std::vector<Spot> missing = W.Loose;
+		for (auto it = LooseBalls.begin(); it != LooseBalls.end();)
+		{
+			auto ball = it->first;
+			if (!ball->ActiveFlag)
+			{
+				Note("a loose ball was gone");
+				ball->HasGroupFlag = false;
+				it = LooseBalls.erase(it);
+				continue;
+			}
+			ball->LastActiveTime = pb::time_ticks;
+			ball->StuckCounter = 0;
+			auto place = std::find_if(missing.begin(), missing.end(), [&](const Spot& p) { return p.X == it->second.X && p.Y == it->second.Y; });
+			if (place != missing.end())
+				missing.erase(place);
+			++it;
+		}
+		for (auto& spot : missing)
+			if (auto ball = NewBall(spot, false))
+			{
+				LooseBalls[ball] = spot;
+				ball->HasGroupFlag = true; // to the engine: a part's own ball, neither in play nor stuck
+			}
 	}
 
 	void SetDrop(Wiring::DropTarget& drop, bool fallen)
@@ -1052,7 +1160,10 @@ namespace
 		for (auto& hold : W.Holders)
 		{
 			auto& h = hold.second;
-			if (!h.Coil || !Board->TakeCoil(h.Coil) || !h.Ball)
+			bool let = h.Coil && Board->TakeCoil(h.Coil);
+			if (h.Wait > 0 && h.Ball && pb::time_now - h.Since > h.Wait)
+				let = true;
+			if (!let || !h.Ball)
 				continue;
 			auto ball = h.Ball;
 			h.Ball = nullptr;
@@ -1327,21 +1438,28 @@ namespace
 	}
 
 	// ROM_SHOTS (development, with FT2_DEBUG=1): "seconds x y toX toY speed [level]; seconds sN; seconds f1; ..." : waits, then
-	// fires a ball from a place at another, closes switch N for a moment, or works the flippers (f1, f2, f0)
+	// fires a ball from a place at another, closes switch N for a moment (mFILE: writes the memory to a file), or works the flippers (f1, f2, f0)
 	std::vector<std::string> Shots;
 	size_t ShotNext;
 	float ShotIn;
 
 	void FireShots(float seconds)
 	{
-		if (ShotNext >= Shots.size() || !Playing)
+		if (ShotNext >= Shots.size() || (!Playing && W.RamInGame))
 			return;
 		float wait, x, y, toX, toY, speed;
 		int number, level = 0;
 		auto text = Shots[ShotNext].c_str();
 		if (sscanf(text, "%f", &wait) != 1 || (ShotIn += seconds) < wait)
 			return;
-		if (sscanf(text, "%f s%d", &wait, &number) == 2)
+		char file[200];
+		if (sscanf(text, "%f m%199s", &wait, file) == 2) // the machine's memory, to a file
+		{
+			std::ofstream out(file, std::ios::binary);
+			for (int k = 0; k < 0x2000; k++)
+				out.put(static_cast<char>(Board->Peek(static_cast<uint16_t>(k))));
+		}
+		else if (sscanf(text, "%f s%d", &wait, &number) == 2)
 			Board->Pulse(number);
 		else if (sscanf(text, "%f f%d", &wait, &number) == 2)
 		{
@@ -1352,7 +1470,7 @@ namespace
 		{
 			TBall* free = nullptr;
 			for (auto ball : Table->BallList)
-				if (ball->ActiveFlag && !ball->CollisionComp)
+				if (ball->ActiveFlag && !ball->CollisionComp && !LooseBalls.count(ball))
 					free = ball;
 			if (!free)
 				return;
@@ -1377,6 +1495,12 @@ namespace
 		Store.clear();
 		Outhole.clear();
 		White.clear();
+		for (auto& loose : LooseBalls) // new ones are put there
+		{
+			loose.first->HasGroupFlag = false;
+			Forget(loose.first);
+		}
+		LooseBalls.clear();
 		for (int k = 0; k < W.StoreStart; k++)
 			Store.push_back(false);
 		if (!Store.empty())
@@ -1506,6 +1630,7 @@ void romtable::Clear()
 	NotBefore.clear();
 	Before.clear();
 	White.clear();
+	LooseBalls.clear();
 	PartState.clear();
 	Trough.clear();
 	Store.clear();
@@ -1528,11 +1653,13 @@ void romtable::Frame(float seconds)
 	WatchPlayfield();
 	MoveRiders(seconds);
 	Magnets(seconds);
-	if (StartsLeft > 0 && (StartIn -= seconds) <= 0)
+	// further players only once the game runs: a program busy with its opening does not see the button (Godzilla)
+	bool ready = StartsLeft == Table->PlayerCount || Playing || !W.RamInGame;
+	if (StartsLeft > 0 && ready && (StartIn -= seconds) <= 0)
 	{
 		Board->Pulse(Board->StartSwitch, 0.1);
 		StartsLeft--;
-		StartIn = 1.0f;
+		StartIn = 1.5f;
 	}
 	RunBoard(seconds);
 	NudgeAge += seconds;
@@ -1541,6 +1668,8 @@ void romtable::Frame(float seconds)
 	RunStore(seconds);
 	Flippers();
 	Balls(seconds);
+	WatchLoose();
+	PushOff();
 	if ((LampIn -= seconds) <= 0)
 	{
 		LampIn = 0.03f;
@@ -1565,6 +1694,11 @@ bool romtable::Input(MessageCode code)
 	bool down;
 	switch (code)
 	{
+	case MessageCode::PlungerInputPressed:
+	case MessageCode::PlungerInputReleased:
+		if (W.LaunchButton)
+			Board->Switch(W.LaunchButton, code == MessageCode::PlungerInputPressed);
+		return false; // the engine's plunger works all the same
 	case MessageCode::LeftFlipperInputPressed: side = 1; down = true; break;
 	case MessageCode::LeftFlipperInputReleased: side = 1; down = false; break;
 	case MessageCode::RightFlipperInputPressed: side = 0; down = true; break;
@@ -1615,6 +1749,9 @@ bool romtable::Handle(MessageCode code, TPinballComponent* cmp)
 	std::string name = cmp->GroupName;
 	if (name == "Drain")
 	{
+		for (auto& loose : LooseBalls)
+			if (!loose.first->ActiveFlag)
+				return true; // not one of those in play: WatchLoose puts it back
 		bool white = false; // the engine does not say which ball: the one lowest on the table that is no longer there
 		for (auto ball : Table->BallList)
 			if (!ball->ActiveFlag && White.erase(ball))

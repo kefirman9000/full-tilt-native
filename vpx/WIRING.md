@@ -14,6 +14,12 @@ machine's numbers; coils of the extra driver board are 37 to 44 (VPinMAME's 51 t
 | `flipper lowerright PART` | also lowerleft, upperright, upperleft; `coil15` and so on where a coil drives it |
 | `balls N`, `trough S1 S2 ...`, `outhole SWITCH COIL`, `serve COIL`, `lane SWITCH` | the first trough switch is the ball served next |
 | `serve COIL [SWITCH]`, `launch COIL SPEED` | the switch the ball passes on its way to the lane; an automatic plunger |
+| `launchbutton SWITCH` | a button in the plunger's place: the plunger key closes it too |
+| `loose x y` | a ball that lives in a closed off part of the playfield (captive balls that roll), one line each |
+| `pen x y x y ...` | the outline of that part: a loose ball that gets out of it is put back, one in play that gets in is let out |
+| `push x y REACH dx dy SPEED` | a ball that comes to rest near there rolls off that way (level ledges) |
+| `after NAME SECONDS` | the ball in the hold NAME (its COIL 0) is let go by itself after that time |
+| `wall NAME x y x y ...` | converter only: a wall the table does not have |
 | `metalball SWITCH` | closed when the ball to be served is a steel one |
 | `servehold COIL HOLD` | with that coil on, a served ball goes there and not to the plunger |
 | `way NAME LEAST GOAL : RAMP RAMP ...` | converter only: a way along the table's own ramps; `-RAMP` from its top |
