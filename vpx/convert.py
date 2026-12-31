@@ -559,7 +559,10 @@ class Converter(TableBuilder):
                         if any(np.linalg.norm(at - other) < 20 for other in places):
                             continue
                         places.append(at)
-                        self.glow(color, item, 1.0 if letter == 'L' else 1.3)
+                        strength = 1.0 if letter == 'L' else 1.3
+                        if any(np.linalg.norm(at - b.vec('VCEN')[:2]) < 30 for b in self.table.of_type('Bumper')):
+                            strength *= 0.25  # under a bumper's cap, which is light already: burnt out otherwise
+                        self.glow(color, item, strength)
                         drawn = True
                 mask = np.abs(color - self.base.color).max(2) > (0.02 if letter == 'L' else 0.06)
                 if drawn and mask.any():

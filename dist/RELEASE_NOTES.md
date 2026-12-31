@@ -6,6 +6,14 @@
 
 **Game data is not included.** Copy your original game folders into `Put game files here` and start `FullTiltPinball.exe`: tables are found and sorted automatically.
 
+**New in 0.19.0: Godzilla (Sega, 1998)**
+- Converted from its Visual Pinball table and run by the machine's own program: its display, sound, lamps and rules, one to
+  four players. The ramp to the flying saucer's spiral, the tower with its bridge, the hole that keeps the ball for two
+  seconds, three captive balls that run round the tower, the small third flipper. The table's files (picture, sounds, the
+  machine's ROM) are not included. Not yet played through by a person; the multiballs have not been seen in the tests.
+- The dot matrix displays of all converted tables: the outermost dots were cut by the frame.
+- For developers: wire ramps are drawn as wires; tables without a plunger; loose captive balls (`vpx/WIRING.md`).
+
 **New in 0.18.5: a new steel ball, a ball that lies still, and new table files always replace the old ones**
 - Converted tables: a ball held on a raised flipper lies still instead of trembling, and is no longer sent back to the plunger as
   "stuck". Slow touches hardly bounce now, and a bounce no longer gives the ball extra way.
