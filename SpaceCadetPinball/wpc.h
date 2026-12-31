@@ -7,11 +7,15 @@
 #include <vector>
 
 // The CPU board of a Williams / Bally WPC machine with the Fliptronics board and a dot matrix display (1991-93).
+// Or, after Make95, that of a WPC-95 machine (1995-98): a security chip between program and switches, more display pages in
+// view, the flippers on other ports. (WPC-S of 1994-95 is in between and not here.)
 // It runs the machine's own program, from the ROM file the user supplies; the engine is its playfield: it closes
 // switches and reads coils, lamps, general illumination and the display.
 class WpcBoard : public M6809
 {
 public:
+	// game: the machine's number, the first three digits of its serial number, which its program asks the security chip for
+	void Make95(int game);
 	bool Load(const std::string& romPath);
 	void PowerOn();
 	void Run(double seconds);
@@ -23,7 +27,8 @@ public:
 	void Cabinet(int bit, bool closed);         // coin door: 0-2 coins, 3 the fourth, 4 escape, 5 down, 6 up, 7 enter
 	void FlipperButton(int bit, bool closed);   // Fliptronics input column
 
-	bool Coil(int number) const;                // 1..28, 37..44 on the extra driver board; on, or was within the last moments
+	bool Coil(int number) const;                // 1..28, 37..44 on the extra driver board (WPC-95: 33..36
+	                                            // the upper flippers' circuits, 37..40 the low power ones); on, or was within the last moments
 	bool CoilNow(int number) const { return CoilOn[number]; } // for motors, which stop at once
 	bool TakeCoil(int number);                  // true once for every time it was switched on
 	uint8_t FlipperCoils() const { return Flippers; }
@@ -49,7 +54,9 @@ private:
 	uint8_t ReadPort(uint16_t address);
 	void WritePort(uint16_t address, uint8_t value);
 	void Tick(int cycles);
-	void Coils(int first, uint8_t value);
+	void Coils(int first, uint8_t value, int count = 8);
+	uint8_t ReadChip();
+	void WriteChip(uint8_t value);
 	void ShadeDots();
 
 	std::vector<uint8_t> Rom;
@@ -60,6 +67,10 @@ private:
 	uint8_t Matrix[10] = {}, Inverted[10] = {}, Door = 0, FlipperInput = 0, Flippers = 0;
 	struct Timed { int Switch; uint64_t Until; };
 	std::vector<Timed> Pulses;
+
+	bool Is95 = false;
+	uint8_t Secret[16] = {}, Mix = 0, ChipCount = 0, ChipAsked = 0; // the security chip
+	int CodeLeft = 0;
 
 	bool CoilOn[45] = {}, CoilFired[45] = {};
 	uint64_t CoilTime[45] = {};

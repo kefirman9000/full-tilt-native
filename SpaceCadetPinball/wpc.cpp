@@ -23,6 +23,8 @@ namespace
 		Coils25 = 0x3FE0, Coils1 = 0x3FE1, Coils17 = 0x3FE2, Coils9 = 0x3FE3,
 		LampRows = 0x3FE4, LampColumns = 0x3FE5, TriacPort = 0x3FE6, Jumpers = 0x3FE7, DoorPort = 0x3FE8,
 		SwitchRows = 0x3FE9, SwitchColumns = 0x3FEA, Coils37 = 0x3FEB, // the last on an extra board (Twilight Zone)
+		// WPC-95
+		Dmd3200 = 0x3FB8, Dmd3000 = 0x3FB9, Dmd3600 = 0x3FBA, Dmd3400 = 0x3FBB, FlipperCoil95 = 0x3FEE, FlipperSwitch95 = 0x3FEF,
 		ShiftHigh = 0x3FF4, ShiftLow = 0x3FF5, ShiftBit = 0x3FF6, ShiftBit2 = 0x3FF7, FirqSource = 0x3FF8,
 		ClockHours = 0x3FFA, ClockMinutes = 0x3FFB, BankPort = 0x3FFC, LockPort = 0x3FFD, LockSize = 0x3FFE, CrossPort = 0x3FFF,
 	};
@@ -34,9 +36,72 @@ bool WpcBoard::Load(const std::string& romPath)
 	std::ifstream file(romPath, std::ios::binary);
 	Rom.assign(std::istreambuf_iterator<char>(file), std::istreambuf_iterator<char>());
 	auto size = Rom.size();
-	if (size != 0x20000 && size != 0x40000 && size != 0x80000)
+	if (size != 0x20000 && size != 0x40000 && size != 0x80000 && size != 0x100000)
 		Rom.clear();
 	return !Rom.empty();
+}
+
+// The security chip (a PIC) of a machine with the serial number GAME 123456 12345 123. The program works out the check
+// digits of what it is told and compares them; the sums are the chip's, as PinMAME describes them.
+void WpcBoard::Make95(int game)
+{
+	Is95 = true;
+	int n[20] = {};
+	const int tail[] = {1, 2, 3, 4, 5, 6, 0, 1, 2, 3, 4, 5, 0, 1, 2, 3}; // the gaps are not used
+	n[0] = game / 100 % 10;
+	n[1] = game / 10 % 10;
+	n[2] = game % 10;
+	for (int k = 4; k < 20; k++)
+		n[k] = tail[k - 4];
+	auto& s = Secret;
+	auto put = [&s](uint32_t v, std::initializer_list<int> places) // the last place has the lowest byte
+	{
+		int shift = 8 * (static_cast<int>(places.size()) - 1);
+		for (int p : places)
+		{
+			s[p] = static_cast<uint8_t>(v >> shift);
+			shift -= 8;
+		}
+	};
+	s[10] = 0x12;
+	s[2] = 0x34;
+	put((n[5] + 10 * n[8] + 100 * n[1] + s[10] * 5u) * 0x1BCD + 0x1F3F0, {1, 11, 9});
+	put((n[7] + 10 * n[9] + 100 * n[0] + 1000 * n[18] + 10000 * n[2] + 2u * s[10] + s[2]) * 0x107F + 0x71E259, {7, 12, 0, 8});
+	put((n[17] + 10 * n[6] + 100 * n[4] + 1000 * n[19] + static_cast<uint32_t>(s[2])) * 0x245 + 0x3D74, {3, 14, 6});
+	put(99999 - (n[11] + 10 * n[12] + 100 * n[13] + 1000 * n[14] + 10000 * n[15]), {15, 4});
+}
+
+void WpcBoard::WriteChip(uint8_t v)
+{
+	if (CodeLeft > 0) // three bytes that unlock the switches; not checked here
+		CodeLeft--;
+	else if (v == 0)
+	{
+		Mix = 0xA5;
+		Secret[5] = Secret[0] ^ Secret[15];
+		Secret[13] = Secret[2] ^ Secret[12];
+		ChipCount = 0x20;
+	}
+	else if (v == 0x20)
+		CodeLeft = 3;
+	else if (v == 0x0D)
+		ChipCount = (ChipCount - 1) & 0x1F;
+	ChipAsked = v;
+}
+
+uint8_t WpcBoard::ReadChip()
+{
+	if (ChipAsked == 0x0D)
+		return ChipCount;
+	if (ChipAsked >= 0x16 && ChipAsked <= 0x1D) // the switch columns
+		return Matrix[ChipAsked - 0x15] ^ Inverted[ChipAsked - 0x15];
+	if ((ChipAsked & 0xF0) != 0x70)
+		return 0;
+	auto value = Secret[ChipAsked & 15];
+	Mix = static_cast<uint8_t>(Mix >> 4 | ChipAsked << 4);
+	Secret[5] = static_cast<uint8_t>((Secret[5] ^ Mix) + Secret[13]);
+	Secret[13] = static_cast<uint8_t>((Secret[13] + Mix) ^ Secret[5]);
+	return value;
 }
 
 void WpcBoard::PowerOn()
@@ -139,9 +204,9 @@ void WpcBoard::ShadeDots()
 		}
 }
 
-void WpcBoard::Coils(int first, uint8_t value)
+void WpcBoard::Coils(int first, uint8_t value, int count)
 {
-	for (int k = 0; k < 8; k++)
+	for (int k = 0; k < count; k++)
 	{
 		bool on = value >> k & 1;
 		int number = first + k;
@@ -224,6 +289,11 @@ uint8_t WpcBoard::Read(uint16_t a)
 		return Rom[Rom.size() - 0x10000 + a];
 	if (a >= 0x4000)
 		return Rom[(static_cast<size_t>(Bank) * 0x4000 + a - 0x4000) & (Rom.size() - 1)];
+	if (Is95 && a >= 0x3000 && a < 0x3800)
+	{
+		const uint16_t pages[] = {Dmd3000, Dmd3200, Dmd3400, Dmd3600};
+		return Dmd[Port[pages[(a - 0x3000) >> 9] - FirstPort] & 15][a & 0x1FF];
+	}
 	if (a >= 0x3800 && a < 0x3C00)
 		return Dmd[Port[(a < 0x3A00 ? DmdLow : DmdHigh) - FirstPort] & 15][a & 0x1FF];
 	return a >= FirstPort ? ReadPort(a) : 0;
@@ -240,6 +310,11 @@ void WpcBoard::Write(uint16_t a, uint8_t v)
 		if (Port[LockPort - FirstPort] == 0xB4 || (a & locked) != locked)
 			Ram[a & 0x1FFF] = v;
 	}
+	else if (Is95 && a < 0x3800)
+	{
+		const uint16_t pages[] = {Dmd3000, Dmd3200, Dmd3400, Dmd3600};
+		Dmd[Port[pages[(a - 0x3000) >> 9] - FirstPort] & 15][a & 0x1FF] = v;
+	}
 	else if (a >= 0x3800 && a < 0x3C00)
 		Dmd[Port[(a < 0x3A00 ? DmdLow : DmdHigh) - FirstPort] & 15][a & 0x1FF] = v;
 	else if (a >= FirstPort && a < 0x4000)
@@ -252,12 +327,15 @@ uint8_t WpcBoard::ReadPort(uint16_t a)
 	switch (a)
 	{
 	case FlipperPort: return ~FlipperInput;
+	case FlipperSwitch95: return Is95 ? ~FlipperInput : stored;
 	case SoundData: return SoundRead(0);
 	case SoundControl: return SoundRead(1);
 	case Jumpers: return 0;
 	case DoorPort: return Door;
 	case SwitchRows:
 	{
+		if (Is95)
+			return ReadChip();
 		uint8_t rows = 0;
 		for (int c = 0; c < 8; c++)
 			if (Port[SwitchColumns - FirstPort] >> c & 1)
@@ -295,13 +373,31 @@ void WpcBoard::WritePort(uint16_t a, uint8_t v)
 	switch (a)
 	{
 	case FlipperPort: Flippers = ~v; break;
+	case FlipperCoil95:
+		if (Is95)
+		{
+			Flippers = v;
+			Coils(33, v >> 4, 4); // machines without upper flippers have other things there
+		}
+		break;
+	case SwitchColumns:
+		if (Is95)
+			WriteChip(v);
+		break;
 	case SoundData: SoundWrite(0, v); break;
 	case SoundControl: SoundWrite(1, v); break;
 	case Coils1: Coils(1, v); break;
 	case Coils9: Coils(9, v); break;
 	case Coils17: Coils(17, v); break;
-	case Coils25: Coils(25, v); break;
-	case Coils37: Coils(37, v); break;
+	case Coils25:
+		Coils(25, v);
+		if (Is95)
+			Coils(37, v >> 4, 4); // 29..32 are PinMAME's 37..40, as are the tables' scripts
+		break;
+	case Coils37:
+		if (!Is95)
+			Coils(37, v);
+		break;
 	case LampRows: LampRow = v; break;
 	case LampColumns: LampColumn = v; break;
 	case TriacPort: Triac = v; break;

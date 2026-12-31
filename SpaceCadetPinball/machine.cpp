@@ -16,28 +16,39 @@ namespace
 		{
 			WpcSoundBoard Speaker;
 			bool* Quiet;
+			bool HasSound = true;
 			void SoundWrite(int port, uint8_t value) override
 			{
-				if (*Quiet)
+				if (*Quiet || !HasSound)
 					return;
 				if (port)
 					Speaker.PowerOn();
 				else
 					Speaker.Command(value);
 			}
-			uint8_t SoundRead(int port) override { return *Quiet ? 0 : Speaker.Reply(port == 1); }
+			uint8_t SoundRead(int port) override { return !HasSound ? port ? 0 : 0xFF : *Quiet ? 0 : Speaker.Reply(port == 1); }
 			void SoundRun(int cycles) override
 			{
-				if (!*Quiet)
+				if (!*Quiet && HasSound)
 					Speaker.Run(cycles);
 			}
 		} B;
+		const int Game; // WPC-95: the machine's number; 0: an older one
 
 	public:
-		WpcMachine() { B.Quiet = &Quiet; }
+		explicit WpcMachine(int game = 0) : Game(game)
+		{
+			B.Quiet = &Quiet;
+			if (game)
+			{
+				B.Make95(game);
+				B.HasSound = false; // TODO its DCS sound board
+				BootTime = 20;
+			}
+		}
 		bool Load(const std::string& cpu, const std::string&, const std::vector<std::string>& sound) override
 		{
-			return B.Load(cpu) && B.Speaker.Load(sound);
+			return B.Load(cpu) && (Game || B.Speaker.Load(sound));
 		}
 		void PowerOn() override { B.PowerOn(); }
 		void Run(float seconds) override { B.Run(seconds); }
@@ -80,7 +91,11 @@ namespace
 		void LoadRam(const std::vector<uint8_t>& ram) override { B.LoadRam(ram); }
 		std::vector<float>& Sound() override { return B.Speaker.Out; }
 		void SetRate(int rate) override { B.Speaker.SetRate(rate); }
-		void RestartSound() override { B.Speaker.PowerOn(); }
+		void RestartSound() override
+		{
+			if (B.HasSound)
+				B.Speaker.PowerOn();
+		}
 	};
 
 	// Gottlieb System 3 (1989-96), dot matrix generation. Switches and lamps by PinMAME's numbers: column * 10 + row
@@ -211,6 +226,8 @@ std::unique_ptr<Machine> Machine::Make(const std::string& board)
 {
 	if (board == "wpc")
 		return std::unique_ptr<Machine>(new WpcMachine());
+	if (board.compare(0, 6, "wpc95:") == 0) // wpc95:559, with the machine's number
+		return std::unique_ptr<Machine>(new WpcMachine(std::atoi(board.c_str() + 6)));
 	if (board == "whitestar")
 		return std::unique_ptr<Machine>(new WhitestarMachine());
 	if (board == "gts3")

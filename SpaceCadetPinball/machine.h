@@ -10,7 +10,7 @@
 class Machine
 {
 public:
-	// "wpc": Williams / Bally 1991-93 (wpc.h). "whitestar": Sega / Stern 1995-2004 (whitestar.h). Else null
+	// "wpc": Williams / Bally 1991-93 (wpc.h). "wpc95:559": theirs of 1995-98, with the machine's number. "whitestar": Sega / Stern 1995-2004 (whitestar.h). Else null
 	static std::unique_ptr<Machine> Make(const std::string& board);
 	virtual ~Machine() = default;
 

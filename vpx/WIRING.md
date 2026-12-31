@@ -8,7 +8,7 @@ column * 10 + row as in the script; the cabinet's switches: 0-3 coins, 4 start, 
 
 | Line | Meaning |
 |---|---|
-| `board whitestar` | the machine's boards: `wpc` (Williams / Bally 1991-93, if the line is missing) or `whitestar` (Sega / Stern 1995-2004) or `gts3` (Gottlieb System 3, 1989-96; no sound board yet) |
+| `board whitestar` | the machine's boards: `wpc` (Williams / Bally 1991-93, if the line is missing), `wpc95:559` (theirs of 1995-98; the number is the machine's, which its security chip gives; no sound yet) or `whitestar` (Sega / Stern 1995-2004) or `gts3` (Gottlieb System 3, 1989-96; no sound board yet) |
 | `cpu FILE`, `display FILE`, `sound U18 U15 U14` | the ROM files; WPC has none for its display. Whitestar's sound: U7, then the samples |
 | `ram GAME PLAYER BALL SCORE [BYTES]` | hexadecimal: game running (not 0), player, ball, first player's score (6 bytes each, or BYTES) |
 | `opto N ...`, `closed N ...` | light beams; switches that are always closed |
