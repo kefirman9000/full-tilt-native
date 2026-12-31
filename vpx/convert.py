@@ -106,9 +106,15 @@ class Converter(TableBuilder):
             if number in by_coil:
                 coil = by_coil[number]
                 coils.setdefault(coil - 14 if coil > 50 else coil, []).append(item)  # VPinMAME's 51.. are 37.. on the extra board
-            elif number < 90:
+            elif number < self.last_lamp():
                 lamps.setdefault(number, []).append(item)
         return lamps, coils
+
+    def last_lamp(self):
+        """lamp numbers end below this: WPC 11-88 (and 90s for other uses), Whitestar 1-80, Gottlieb System 3 up to 117
+        (column * 10 + row, twelve columns)"""
+        board = next((line[1] for line in self.wiring or [] if line[0] == 'board' and len(line) > 1), 'wpc')
+        return 118 if board == 'gts3' else 90
 
     def level(self, item):
         """the height of the surface or ramp a part stands on"""
@@ -412,9 +418,11 @@ class Converter(TableBuilder):
         self.note('zone', item)
 
     def way_points(self, names):
-        """the middle line of the table's ramps, one after the other; -NAME: from its top end"""
+        """the middle line of the table's ramps, one after the other; -NAME: from its top end;
+        NAME@A-B: only that stretch of it, A and B parts of its length in the way's direction"""
         out = []
         for name in names:
+            name, _, part = name.partition('@')
             item = self.table.items[name.lstrip('-')]
             path = item.outline(closed=False, step=60)
             run = np.concatenate([[0], np.cumsum(np.linalg.norm(np.diff(path, axis=0), axis=1))])
@@ -422,6 +430,12 @@ class Converter(TableBuilder):
             points = np.column_stack([path, z])
             if name.startswith('-'):
                 points = points[::-1]
+            if part:
+                a, b = (float(x) for x in part.split('-'))
+                run = np.concatenate([[0], np.cumsum(np.linalg.norm(np.diff(points[:, :2], axis=0), axis=1))])
+                run = run / max(run[-1], 1e-9)
+                at = lambda f: np.array([np.interp(f, run, points[:, k]) for k in range(3)])
+                points = np.array([at(a)] + [p for p, r in zip(points, run) if a < r < b] + [at(b)])
             for p in points:
                 if not out or np.linalg.norm(p[:2] - out[-1][:2]) > 8:
                     out.append(p)
@@ -454,7 +468,7 @@ class Converter(TableBuilder):
                 out.append('rail ' + ' '.join(line[1:at]))
                 out.append('points %s ' % line[1] + ' '.join('%.0f %.0f %.0f' % tuple(p) for p in points))
                 for name in line[at + 1:]:
-                    out += ['contact %s %d %.0f %.0f' % (line[1], *c) for c in surfaces.get(name.lstrip('-'), [])]
+                    out += ['contact %s %d %.0f %.0f' % (line[1], *c) for c in surfaces.get(name.lstrip('-').split('@')[0], [])]
             else:
                 out.append(' '.join(line[:3] if line[0] == 'turn' else line))
         with open(os.path.join(self.out, self.stem + '.WIR'), 'w', encoding='utf-8') as f:
@@ -544,7 +558,7 @@ class Converter(TableBuilder):
         for number, name, on in re.findall(r'NFadeObjm?\s+(\d+)\s*,\s*(\w+)\s*,\s*"[^"]*"\s*,\s*"([^"]+)"', self.script, re.I):
             item = next((i for n, i in self.table.items.items() if n.lower() == name.lower()), None)
             texture = self.table.image(on)
-            if item is None or item.type != 'Primitive' or 'M3VN' not in item.rec or texture is None or int(number) > 98 or int(number) in lamps:
+            if item is None or item.type != 'Primitive' or 'M3VN' not in item.rec or texture is None or int(number) >= max(self.last_lamp(), 99) or int(number) in lamps:
                 continue
             mesh = primitive(self.table, item.name, texture=texture, opacity=1.0, color=np.ones(3) * 1.2)
             frame = self.base.copy()

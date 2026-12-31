@@ -1,0 +1,65 @@
+# Cue Ball Wizard (Gottlieb 1992), for the Visual Pinball table 5.0 and the ROM set cueball: what the script does not say
+# plainly. The lines are explained in ../WIRING.md. Coils, switches and lamps are PinMAME's numbers (switch / lamp: column
+# * 10 + row; coils 1-32).
+board gts3
+cpu gprom.bin
+display dsprom.bin
+sound yrom1.bin drom1.bin arom1.bin arom2.bin
+# System 3 drives the flippers from their buttons while the game is on (relay Q, solenoid 32)
+flipper lowerleft LeftFlipper
+flipper lowerright RightFlipper
+
+# bsTrough: InitSw 40 (outhole), 41; Balls = 3; SolOut 28, SolIn 29
+balls 3
+trough 41
+outhole 40 29
+serve 28
+lane 7
+
+# The shooter lane climbs Ramp389 onto Wall18's top (50 high) up the right side, and joins RightRamp, LeftRamp across the
+# top and the wire down the left (Ramp2025) to the left inlane. The Shoot Ramp (Ramp2022) joins the same way.
+mouth plunger 932 1415 1000 1415
+way plunger 0 hold plunger_gate : Ramp389 RightRamp LeftRamp -Ramp2025@0-0.63
+mouth shoot_ramp 763 1070 901 1110
+way shoot_ramp 0 hold plunger_gate : Ramp2022 RightRamp LeftRamp -Ramp2025@0-0.63
+
+# saucers: InitSaucer sw17, 17, 134, 15 / sw27, 27, 225, 11 / sw37, 37, 145, 11 (coils 11, 13, 14)
+hole bottom_saucer 124 1296 30
+rail bottom_saucer 300 hold bottom_saucer
+points bottom_saucer 118 1290 0 124 1296 0
+hold bottom_saucer 17 124 1296 0 11 kick 0.719 0.695 1500 0 0.05
+hole left_saucer 333 182 26
+rail left_saucer 300 hold left_saucer
+points left_saucer 327 176 0 333 182 0
+hold left_saucer 27 333 182 0 13 kick -0.707 0.707 1100 0 0.05
+hole right_saucer 621 180 26
+rail right_saucer 300 hold right_saucer
+points right_saucer 615 174 0 621 180 0
+hold right_saucer 37 621 180 0 14 kick 0.574 0.819 1100 0 0.05
+
+# drop targets: dtLBank (reset 12), dtRBank (reset 9)
+drop sw20 20 12
+drop sw30 30 12
+drop sw21 21 12
+drop sw31 31 12
+drop sw22 22 12
+drop sw32 32 12
+drop sw26 26 12
+drop sw23 23 9
+drop sw33 33 9
+drop sw24 24 9
+drop sw34 34 9
+drop sw25 25 9
+drop sw35 35 9
+drop sw36 36 9
+
+# the plunger gate: the wall PlungerGate (0-104 high) stands across the left wire return (Ramp2025, 60 high) at
+# 0.646 of its length from the top. A ball that comes down the wire waits there until Solgate (coil 8) drops it,
+# then rolls on to the left inlane. The ball rests at 0.63 (its radius above the gate).
+# Solgate keeps the wall down 200 ms after the coil; here the held ball goes as the coil fires (APPROXIMATION)
+hold plunger_gate 0 66 1125 60 8 rail left_return
+way left_return 0 drop 0 1 600 : -Ramp2025@0.66-1
+walloff 8 PlungerGate
+
+# TODO not yet: the 8-ball shooter (the cue that motor coil 25 swings, coil 10 fires the black ball, SwShooter, targets
+# sw93-97 and sw103 up there), the white cue ball (Kicker9, CaptiveHelp1 / 2), the magnet uMagnet, the wire across the middle (Ramp2021), the flashers (coils 15-22)
