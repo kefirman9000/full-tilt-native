@@ -6,6 +6,14 @@
 
 **Game data is not included.** Copy your original game folders into `Put game files here` and start `FullTiltPinball.exe`: tables are found and sorted automatically.
 
+**New in 0.21.0: find Visual Pinball tables**
+- Visual Pinball > Find tables: over 2,300 tables to search by name, maker or year, from the community's Virtual Pinball
+  Spreadsheet. Tables with their full rules in Full Tilt come first, with the version they need. "Open page" opens the author's
+  page in your browser; you sign in and download there.
+- New downloads are taken in by themselves: when a table, or a ROM set for one of these tables, arrives in your Downloads folder,
+  it is converted and added. It begins with the first page you open, can be switched off, and leaves other downloads alone.
+- .7z and .rar packs can be dropped in where Windows can unpack them.
+
 **New in 0.20.1: the background shows through around converted tables**
 - Options > Graphics > Backdrop > Transparent table background did nothing on converted tables: they stood in a black box, and with
   the 1995 look the black had faint dots. Now the backdrop fills the whole window. The option is switched on once by this update.
