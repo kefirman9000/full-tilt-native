@@ -19,6 +19,7 @@
 #include <filesystem>
 #include <fstream>
 #include <functional>
+#include <map>
 #include <set>
 #include <string>
 #include <vector>
@@ -718,11 +719,115 @@ static void AdoptOldImports(const fs::path& tablesDir)
 	}
 }
 
+// The names in a zip's directory (at its end), upper case
+static std::vector<std::string> ZipNames(const fs::path& zip)
+{
+	std::vector<std::string> names;
+	std::error_code ec;
+	auto size = fs::file_size(zip, ec);
+	std::ifstream in(zip, std::ios::binary);
+	if (ec || !in || size < 22)
+		return names;
+	auto number = [](const std::string& d, size_t at, int bytes)
+	{
+		size_t value = 0;
+		for (int n = bytes - 1; n >= 0; n--)
+			value = value << 8 | static_cast<unsigned char>(d[at + n]);
+		return value;
+	};
+	std::string end(static_cast<size_t>(std::min<uintmax_t>(size, 65557)), '\0');
+	in.seekg(static_cast<std::streamoff>(size - end.size()));
+	in.read(&end[0], static_cast<std::streamsize>(end.size()));
+	auto at = end.rfind("PK\5\6");
+	if (!in || at == std::string::npos || at + 22 > end.size())
+		return names;
+	auto length = number(end, at + 12, 4), start = number(end, at + 16, 4);
+	if (start > size || length > size - start)
+		return names;
+	std::string list(length, '\0');
+	in.seekg(static_cast<std::streamoff>(start));
+	in.read(&list[0], static_cast<std::streamsize>(length));
+	for (size_t pos = 0; in && pos + 46 <= list.size() && list.compare(pos, 4, "PK\1\2") == 0;)
+	{
+		auto name = number(list, pos + 28, 2);
+		if (pos + 46 + name > list.size())
+			break;
+		names.push_back(Upper(list.substr(pos + 46, name)));
+		pos += 46 + name + number(list, pos + 30, 2) + number(list, pos + 32, 2);
+	}
+	return names;
+}
+
+// A converted table's zip (NewYork-table.zip ...) may be dropped in as it is: unpacked into "Unpacked tables", once
+// for each version of the zip
+static void UnpackTables(const fs::path& dropDir)
+{
+	std::error_code ec;
+	std::vector<fs::path> zips;
+	for (auto it = fs::recursive_directory_iterator(dropDir, fs::directory_options::skip_permission_denied, ec);
+	     it != fs::recursive_directory_iterator(); it.increment(ec))
+		if (!ec && it->is_regular_file(ec) && Upper(it->path().extension().string()) == ".ZIP")
+			for (auto& name : ZipNames(it->path()))
+			{
+				auto file = name.substr(name.find_last_of("/\\") + 1);
+				if (file == "NEWYORK.DAT" || file == "ADDAMS.DAT" || (file.size() > 4 && file.compare(file.size() - 4, 4, ".WIR") == 0))
+				{
+					zips.push_back(it->path());
+					break;
+				}
+			}
+	for (auto& zip : zips)
+	{
+		auto folder = dropDir / "Unpacked tables" / zip.stem();
+		auto version = std::to_string(fs::file_size(zip, ec)) + " " +
+			std::to_string(fs::last_write_time(zip, ec).time_since_epoch().count());
+		auto mark = folder / "unpacked.txt";
+		std::string before;
+		{
+			std::ifstream in(mark);
+			std::getline(in, before);
+		}
+		if (before == version)
+			continue;
+		fs::create_directories(folder, ec);
+#ifdef _WIN32
+		auto tar = std::string(getenv("SystemRoot") ? getenv("SystemRoot") : "C:\\Windows") + "\\System32\\tar.exe";
+		bool done = updater::RunHidden("\"" + tar + "\" -x -f \"" + zip.string() + "\" -C \"" + folder.string() + "\"", dropDir.string());
+#else
+		bool done = updater::RunHidden("unzip -q -o \"" + zip.string() + "\" -d \"" + folder.string() + "\"", dropDir.string());
+#endif
+		ftlog::Line((done ? "Unpacked " : "Could not unpack ") + zip.filename().string());
+		if (done)
+			std::ofstream(mark) << version << "\n";
+	}
+}
+
+// New York's program comes with the updater, its picture and sounds only with NewYork-table.zip: say so when they are
+// from before the steel front bar (0.15.2) or the rolling ball (0.15.4), the first conversion with this sound
+static const char* const OldFilesStatus = "Older table files: get NewYork-table.zip";
+
+static bool OldNewYork(const Table& t)
+{
+	std::error_code ec;
+	return Upper(t.Data) == "NEWYORK.DAT" && t.DataFound && !fs::exists(t.Folder / "Sound" / "NY_ROLL.WAV", ec);
+}
+
 static int ImportGameFiles(const fs::path& dropDir, const fs::path& tablesDir, std::string& report)
 {
 	std::error_code ec;
 	fs::create_directories(dropDir, ec);
 	fs::create_directories(tablesDir, ec);
+	UnpackTables(dropDir);
+	// Several copies of a converted table, from several conversions: the newest one counts
+	std::map<std::string, fs::path> newest;
+	for (auto it = fs::recursive_directory_iterator(dropDir, fs::directory_options::skip_permission_denied, ec);
+	     it != fs::recursive_directory_iterator(); it.increment(ec))
+		if (!ec && it->is_regular_file(ec) && Upper(it->path().extension().string()) == ".DAT")
+		{
+			auto& best = newest[Upper(it->path().filename().string())];
+			if (best.empty() || fs::last_write_time(it->path(), ec) > fs::last_write_time(best, ec))
+				best = it->path();
+		}
 	int imported = 0;
 	for (auto it = fs::recursive_directory_iterator(dropDir, fs::directory_options::skip_permission_denied, ec);
 	     it != fs::recursive_directory_iterator(); it.increment(ec))
@@ -772,6 +877,8 @@ static int ImportGameFiles(const fs::path& dropDir, const fs::path& tablesDir, s
 		// made by the converters in vpx/: a newer conversion has the same size, and its sounds replace the old ones
 		auto wiring = FindFileCI(dat.parent_path(), stem + ".WIR"); // a table run by its machine's ROM (romtable.cpp)
 		bool converted = datName == "NEWYORK.DAT" || datName == "ADDAMS.DAT" || !wiring.empty();
+		if (converted && newest[datName] != dat)
+			continue;
 		std::string roms; // the machine's ROM files, by the names its wiring gives them
 		if (!wiring.empty())
 		{
@@ -1387,7 +1494,7 @@ int main(int argc, char** argv)
 		for (auto& t : tables)
 			for (auto& k : KnownTables)
 				if (Upper(t.Data) == k.Dat)
-					t.Status = k.Status; // status follows the program version, not the table.ini written at import
+					t.Status = OldNewYork(t) ? OldFilesStatus : k.Status; // status follows the program version, not the table.ini written at import
 		std::sort(tables.begin(), tables.end(), [](const Table& a, const Table& b)
 		{
 			return a.Order != b.Order ? a.Order < b.Order : a.Name < b.Name;
