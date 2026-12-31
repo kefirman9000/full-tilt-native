@@ -186,7 +186,8 @@ class Converter(TableBuilder):
                     # Blackout, a black ramp the table's width 24 units down)
                     self.note('not drawn, under the playfield', item)
                 elif len(item.outline(closed=False)) > 1:
-                    add(self.ramp_mesh(item))
+                    for mesh in self.ramp_meshes(item):
+                        add(mesh)
                 else:
                     self.note('not drawn', item, 'without length')
 
@@ -241,6 +242,24 @@ class Converter(TableBuilder):
                     m = (k + 1) % (2 * n)
                     tris += [(j + k, j + m, j + 2 * n + m), (j + k, j + 2 * n + m, j + 2 * n + k)]
         return Mesh(np.array(verts), tris, color=np.array([0.85, 0.86, 0.9]), metal=True)
+
+    def ramp_meshes(self, item):
+        """a flat ramp, or the wires of a wire ramp (VP's types 1: four wires, 2: two, 3 and 4: three, 5: one)"""
+        kind, path = item.i('TYPE'), item.outline(closed=False)
+        if not 1 <= kind <= 5:
+            return [self.ramp_mesh(item)]
+        d = np.gradient(path, axis=0)
+        d /= np.maximum(np.linalg.norm(d, axis=1, keepdims=True), 1e-9)
+        n = np.stack([-d[:, 1], d[:, 0]], 1)
+        run = np.concatenate([[0], np.cumsum(np.linalg.norm(np.diff(path, axis=0), axis=1))])
+        z = item.f('HTBT') + (item.f('HTTP') - item.f('HTBT')) * run / max(run[-1], 1e-9)
+        thick, low, high = item.f('RADI', 8) / 2, item.f('RADX', 38) / 2, item.f('RADY', 88) / 2
+        wires = [(0, 0)] if kind == 5 else [(-low, 3), (low, 3)]
+        if kind in (1, 3):
+            wires.append((-high, high / 2 + 3))
+        if kind in (1, 4):
+            wires.append((high, high / 2 + 3))
+        return [tube(path + n * aside, z + up, thick, False, 6, **dict(look(self.table, item), texture=None)) for aside, up in wires]
 
     def ramp_mesh(self, item):
         t = self.table
@@ -446,7 +465,7 @@ class Converter(TableBuilder):
             if number is not None and item.name not in self.skipped:
                 surfaces.setdefault(item.text('SURF'), []).append((number, *item.vec('VCEN')[:2]))
         for line in self.wiring:
-            if line[0] in ('skip', 'hands', 'upper', 'ball', 'panel'):
+            if line[0] in ('skip', 'hands', 'upper', 'ball', 'panel', 'wall'):
                 continue
             if line[0] == 'way':  # way NAME least GOAL... : RAMP RAMP ...
                 at = line.index(':')
@@ -530,12 +549,20 @@ class Converter(TableBuilder):
             return len(item.points) > 2 and np.ptp(item.outline(step=30), axis=0).max() < 130 and self.level(item) < 30
         for letter, group in (('L', lamps), ('F', coils)):
             for number, items in sorted(group.items()):
-                color, drawn = self.base.color.copy(), False
-                for item in items:
+                color, drawn, places = self.base.color.copy(), False, []
+                for item in sorted(items, key=lambda i: -i.f('RADI', 50)):
                     if letter == 'L' and is_insert(item) and self.insert(color, item):
                         drawn = True
                     else:
-                        self.glow(color, item, 1.0 if letter == 'L' else 1.3)
+                        # several lights in one spot (a bumper's) are one lamp: together they came out as a white blot
+                        at = item.vec('VCEN')[:2]
+                        if any(np.linalg.norm(at - other) < 20 for other in places):
+                            continue
+                        places.append(at)
+                        strength = 1.0 if letter == 'L' else 1.3
+                        if any(np.linalg.norm(at - b.vec('VCEN')[:2]) < 30 for b in self.table.of_type('Bumper')):
+                            strength *= 0.25  # under a bumper's cap, which is light already: burnt out otherwise
+                        self.glow(color, item, strength)
                         drawn = True
                 mask = np.abs(color - self.base.color).max(2) > (0.02 if letter == 'L' else 0.06)
                 if drawn and mask.any():
@@ -633,6 +660,11 @@ class Converter(TableBuilder):
                 still(item, poly, rubber, (400, kick))
             else:
                 still(item, poly, metal, (400, self.touch) if self.switch(item.name) is not None else ())
+        for line in self.wiring or []:
+            if line[0] == 'wall':  # wall NAME x y x y ...: one the table does not have
+                points = np.array([float(v) for v in line[2:]]).reshape(-1, 2)
+                self.plan.append((line[1], points, False))
+                self.part(1000, line[1], wall(self.solid_wall(points)), attributes=(300, metal))
         for item in t.of_type('Rubber'):
             if item.i('CLDR', 1) and 10 < item.f('HTTP') < 50:
                 still(item, self.grown(item.outline(step=30), (item.i('WDTP') or 8) / 2), rubber)
@@ -641,6 +673,10 @@ class Converter(TableBuilder):
         for item in t.of_type('Ramp'):
             low, wide = min(item.f('HTBT'), item.f('HTTP')), max(item.f('WDBT'), item.f('WDTP'))
             if not item.i('CLDR') or len(item.outline(closed=False, step=14)) < 2:
+                continue
+            if item.i('TYPE') == 5:  # one wire: a fence, if it is at the ball's height
+                if 8 <= low <= 45:
+                    still(item, self.ribbon(item.outline(closed=False, step=14), max(item.f('RADI', 8) / 2, 2)), metal)
                 continue
             if low <= 40 and (item.i('TYPE') == 1 or wide < 10):
                 still(item, self.ribbon(item.outline(closed=False, step=14), max(wide / 2, 2)), metal)
@@ -748,7 +784,12 @@ class Converter(TableBuilder):
     def lane(self, snd, metal):
         d, t = self.dat, self.table
         plungers = [i for i in t.of_type('Plunger') if self.on_table([i.vec('VCEN')])]
-        item = max(plungers, key=lambda i: i.vec('VCEN')[1])
+        # a table with an automatic launcher only: the trigger its cvpmImpulseP works on
+        impulse = re.search(r'InitImpulseP\s+(\w+)', self.script, re.I)
+        if plungers:
+            item = max(plungers, key=lambda i: i.vec('VCEN')[1])
+        else:
+            item = next(i for i in t.items.values() if impulse and i.name.lower() == impulse.group(1).lower())
         x = item.vec('VCEN')[0]
         half = max(item.f('WDTH', 25), 25)
         # its tip rests where a ball that lies on it can be seen (APPROXIMATION): the script's lane switch, if there is one

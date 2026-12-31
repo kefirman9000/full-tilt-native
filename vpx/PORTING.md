@@ -62,6 +62,13 @@ Twilight Zone is the worked example: about 130 lines, no code of its own but for
 - **Low rails** (`Wall134`): the engine has one height; where the real ball is lifted over one, make it a short way.
 - **More than four flippers**: The Simpsons Pinball Party has five; the engine had room for four and the fifth stopped the ball.
 - **A plain wall says nothing.** One the script listens to gets a sensor (`touch`), which the converter now sees to.
+- **One wire of a wire ramp at the ball's height is a fence** (VP's ramp type 5): the converter makes it a wall. Godzilla's captive
+  balls live between two of them (`loose`, `pen`).
+- **A table without a plunger** has the trigger of its `cvpmImpulseP` in its place.
+- **Holes that destroy the ball and make it elsewhere** (`K2.destroyball: K3.createball`): a `way` from the one to the other; a timer
+  between them is `after`.
+- **Player, ball, score**: `ROM_SHOTS="3 mFILE; ..."` writes the machine's memory at each stage; draining balls meanwhile shows
+  which bytes count 1, 2, 3. A second player's start button may only be seen once the game runs.
 - **Models that are ramps** (`MetalRamp1`): leave out their walls (`skip`) and give the middle line.
 
 Tried without a ROM (2026-12-31): **Show Boat** (Gottlieb 1961, electro-mechanical: its rules are in the script, which
