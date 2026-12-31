@@ -6,6 +6,9 @@
 
 **Game data is not included.** Copy your original game folders into `Put game files here` and start `FullTiltPinball.exe`: tables are found and sorted automatically.
 
+**New in 0.18.3: the ball's shadow**
+- Converted tables: the shadow now starts right at the ball. Before, a thin bright rim and a light spot under the ball had none.
+
 **New in 0.18.2: New York's newer table files**
 - The table's picture (the steel bar at the front, the side rails) and its sounds are in the table's own files, not in the program:
   an update of the program does not bring them. New York's card now says so when its files are older ones.

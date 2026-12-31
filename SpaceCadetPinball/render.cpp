@@ -1056,6 +1056,14 @@ static const ColorRgba* ApplyBallShadows(gdrv_bitmap8* screen)
 			{
 				float px = (x + 0.5f - cx) / d, py = (y + 0.5f - cy) / d;
 				float outside = OutsideBall(px, py);
+				if (pb::VpxTable)
+				{
+					// right up to the ball's own pixels: a soft edge would leave a bright rim between ball and shadow
+					int bx = x - r.XPosition, by = y - r.YPosition;
+					bool own = bx >= 0 && by >= 0 && bx < ball->Bmp->Width && by < ball->Bmp->Height &&
+						ball->Bmp->BmpBufPtr1[by * ball->Bmp->Stride + bx].Color;
+					outside = own ? 0.0f : 1.0f;
+				}
 				if (outside <= 0)
 					continue; // the ball itself
 				if (z->ZPtr1[static_cast<size_t>(y) * z->Stride + x] <= ball->Depth - front)
@@ -1064,6 +1072,15 @@ static const ColorRgba* ApplyBallShadows(gdrv_bitmap8* screen)
 				float shade = 0.62f * (1 - SmoothStep(0.22f, 0.66f, std::sqrt(sx * sx + sy * sy))) * outside;
 				float qx = px / 0.32f, qy = (py - 0.70f) / 0.14f, q = qx * qx + qy * qy;
 				float gloss = q < 1 ? 0.32f * (1 - q) * outside : 0.0f;
+				if (pb::VpxTable)
+				{
+					// seen from above, the ball touches the table below its middle: the dark spot around that point, on
+					// every side; the gloss only where there is no shadow, or it looks like a hole in it
+					float tx = (px - 0.05f) / 0.62f, ty = (py - 0.34f) / 0.52f;
+					float contact = 0.6f * (1 - SmoothStep(0.45f, 1.0f, std::sqrt(tx * tx + ty * ty))) * outside;
+					shade = 1 - (1 - shade) * (1 - contact);
+					gloss *= 0.3f * (1 - shade);
+				}
 				if (shade < 0.004f && gloss < 0.004f)
 					continue;
 				auto& c = ShadowFrame[static_cast<size_t>(y) * screen->Stride + x];
