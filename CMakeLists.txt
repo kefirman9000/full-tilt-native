@@ -94,6 +94,7 @@ set(SOURCE_FILES
         SpaceCadetPinball/ft1_dragon.h
         SpaceCadetPinball/ft1_strings.h
         SpaceCadetPinball/marble_balls.cpp
+        SpaceCadetPinball/steel_ball.cpp
         SpaceCadetPinball/ft2_animation.cpp
         SpaceCadetPinball/ft2_parts.cpp
         SpaceCadetPinball/ft2_alien.cpp
@@ -104,6 +105,7 @@ set(SOURCE_FILES
         SpaceCadetPinball/ft2_animation.h
         SpaceCadetPinball/ft_music.h
         SpaceCadetPinball/marble_balls.h
+        SpaceCadetPinball/steel_ball.h
         SpaceCadetPinball/ft2_control.h
         SpaceCadetPinball/side_panel.h
         SpaceCadetPinball/rumble.h

@@ -7,6 +7,7 @@
 #include "fullscrn.h"
 #include "loader.h"
 #include "marble_balls.h"
+#include "steel_ball.h"
 #include "maths.h"
 #include "pb.h"
 #include "proj.h"
@@ -134,7 +135,8 @@ static int BallGroup(const std::string& style)
 void TBall::SetStyle(const std::string& style)
 {
 	// Picture only: the ball's size and physics stay those of the standard ball
-	if (marbles::IsMarbleStyle(style))
+	auto marbleStyle = marbles::IsMarbleStyle(style);
+	if (marbleStyle || (pb::VpxTable && BallGroup(style) < 0) || (pb::VpxTable && style.empty()))
 	{
 		// A Marble Drop marble scaled to each of the standard ball's depth frames (sizes and depths stay the table's)
 		auto standard = BallGroup("");
@@ -153,7 +155,8 @@ void TBall::SetStyle(const std::string& style)
 				auto visVec = reinterpret_cast<vector3*>(loader::query_float_attribute(standard, index, 501));
 				depths.push_back(visVec ? proj::z_distance(*visVec) : 0.0f);
 			}
-			if (marbles::Build(style, frames, marble))
+			// without a marble (or its data) a converted table shows the engine's steel ball
+			if ((marbleStyle && marbles::Build(style, frames, marble)) || (pb::VpxTable && steel_ball::Build(frames, marble)))
 			{
 				ListBitmap->clear();
 				for (size_t index = 0; index < marble.size(); ++index)

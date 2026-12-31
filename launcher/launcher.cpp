@@ -808,9 +808,31 @@ static void UnpackTables(const fs::path& dropDir)
 	}
 }
 
+// When a converted table was made (vpx/builder.py writes it behind the description); empty before 0.18.5. File dates say
+// little: unpacking or copying an old table makes it look new.
+static std::string ConvertedAt(const fs::path& dat)
+{
+	std::ifstream in(dat, std::ios::binary);
+	std::string head(171, '\0');
+	in.read(&head[0], static_cast<std::streamsize>(head.size()));
+	if (!in || head.compare(71, 22, "Visual Pinball X table") != 0)
+		return "";
+	auto text = std::string(head.c_str() + 71);
+	auto at = text.find('#');
+	return at == std::string::npos ? "" : text.substr(at + 1);
+}
+
 // New York's program comes with the updater, its picture and sounds only with NewYork-table.zip: say so when they are
 // from before the steel front bar (0.15.2) or the rolling ball (0.15.4), the first conversion with this sound
 static const char* const OldFilesStatus = "Older table files: get NewYork-table.zip";
+
+// Converted before the classic side panel (0.18.5)
+static bool OldConversion(const Table& t)
+{
+	auto dat = Upper(t.Data);
+	return t.DataFound && (dat == "ADDAMS.DAT" || dat == "SIMPSONS.DAT" || dat == "TWILIGHT.DAT") &&
+		ConvertedAt(t.Folder / t.Data).empty();
+}
 
 static bool OldNewYork(const Table& t)
 {
@@ -823,6 +845,14 @@ static int ImportGameFiles(const fs::path& dropDir, const fs::path& tablesDir, s
 	std::error_code ec;
 	fs::create_directories(dropDir, ec);
 	fs::create_directories(tablesDir, ec);
+	// a converted table's zip put straight into the tables folder: taken as if it were in the right place
+	std::vector<fs::path> strays;
+	for (auto& entry : fs::directory_iterator(tablesDir, ec))
+		if (entry.is_regular_file(ec) && Upper(entry.path().extension().string()) == ".ZIP")
+			strays.push_back(entry.path());
+	for (auto& zip : strays)
+		if (!fs::exists(dropDir / zip.filename(), ec))
+			fs::rename(zip, dropDir / zip.filename(), ec);
 	UnpackTables(dropDir);
 	// Several copies of a converted table, from several conversions: the newest one counts
 	std::map<std::string, fs::path> newest;
@@ -831,7 +861,10 @@ static int ImportGameFiles(const fs::path& dropDir, const fs::path& tablesDir, s
 		if (!ec && it->is_regular_file(ec) && Upper(it->path().extension().string()) == ".DAT")
 		{
 			auto& best = newest[Upper(it->path().filename().string())];
-			if (best.empty() || fs::last_write_time(it->path(), ec) > fs::last_write_time(best, ec))
+			auto made = ConvertedAt(it->path());
+			auto bestMade = best.empty() ? "" : ConvertedAt(best);
+			if (best.empty() || made > bestMade ||
+				(made == bestMade && fs::last_write_time(it->path(), ec) > fs::last_write_time(best, ec)))
 				best = it->path();
 		}
 	int imported = 0;
@@ -885,6 +918,8 @@ static int ImportGameFiles(const fs::path& dropDir, const fs::path& tablesDir, s
 		bool converted = datName == "NEWYORK.DAT" || datName == "ADDAMS.DAT" || !wiring.empty();
 		if (converted && newest[datName] != dat)
 			continue;
+		if (converted && fs::exists(targetDat, ec) && ConvertedAt(targetDat) > ConvertedAt(dat))
+			continue; // the library has a newer one
 		std::string roms; // the machine's ROM files, by the names its wiring gives them
 		if (!wiring.empty())
 		{
@@ -1500,7 +1535,7 @@ int main(int argc, char** argv)
 		for (auto& t : tables)
 			for (auto& k : KnownTables)
 				if (Upper(t.Data) == k.Dat)
-					t.Status = OldNewYork(t) ? OldFilesStatus : k.Status; // status follows the program version, not the table.ini written at import
+					t.Status = OldNewYork(t) ? OldFilesStatus : OldConversion(t) ? std::string("Older table files: get the new ") + k.Folder + ".zip" : k.Status; // status follows the program version, not the table.ini written at import
 		std::sort(tables.begin(), tables.end(), [](const Table& a, const Table& b)
 		{
 			return a.Order != b.Order ? a.Order < b.Order : a.Name < b.Name;

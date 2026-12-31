@@ -1,5 +1,6 @@
 """What every converted Visual Pinball table needs: the camera, pictures and sprites, walls, sounds, the data file's
 frame. A table's own converter (build_newyork.py is the worked example) derives from TableBuilder. See PORTING.md."""
+import time
 import base64
 import io
 import os
@@ -18,7 +19,8 @@ BALL = 25
 SIZES = [(640, 480), (1024, 768), (1440, 1080)]
 WIDE, HIGH = 1440, 1080
 SUPER = 2  # the pictures are drawn at twice the largest size and reduced
-DESCRIPTION = 'Visual Pinball X table, converted for the Full Tilt engine'  # the engine knows these tables by it (pb.cpp)
+# the engine knows these tables by it (pb.cpp), the launcher takes the copy with the latest time
+DESCRIPTION = time.strftime('Visual Pinball X table, converted for the Full Tilt engine #%Y%m%d%H%M', time.gmtime())
 
 
 def with_variants(sounds, variants):
