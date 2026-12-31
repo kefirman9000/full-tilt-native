@@ -686,7 +686,8 @@ static const KnownTable* ImportedAsUnknown(const Table& t)
 	if (t.Game != "Other" || Upper(t.Folder.filename().string()) != Upper(fs::path(t.Data).stem().string()))
 		return nullptr;
 	for (auto& k : KnownTables)
-		if (Upper(t.Data) == k.Dat && Upper(t.Folder.filename().string()) != Upper(k.Folder))
+		// New York's folder has its .DAT's name: there the name tells (one the user gave it stays)
+		if (Upper(t.Data) == k.Dat && (Upper(t.Folder.filename().string()) != Upper(k.Folder) || Upper(t.Name) == Upper(fs::path(t.Data).stem().string())))
 			return &k;
 	return nullptr;
 }
@@ -709,6 +710,11 @@ static void AdoptOldImports(const fs::path& tablesDir)
 	{
 		auto known = ImportedAsUnknown(t);
 		auto target = tablesDir / known->Folder;
+		if (fs::equivalent(t.Folder, target, ec)) // already in place (Windows does not tell NEWYORK from NewYork)
+		{
+			WriteTableIni(target, known, t.Data);
+			continue;
+		}
 		if (fs::exists(target, ec)) // both are there: loadTables shows only the proper one, nothing is deleted
 			continue;
 		fs::rename(t.Folder, target, ec);
@@ -1487,7 +1493,7 @@ int main(int argc, char** argv)
 						(marbleFiles.count(Upper(t.Data)) || IsMarbleDropData(t.Folder / t.Data)))
 						continue;
 					if (auto known = ImportedAsUnknown(t))
-						if (fs::exists(tablesDir / known->Folder / known->Dat, ec))
+						if (fs::exists(tablesDir / known->Folder / known->Dat, ec) && !fs::equivalent(t.Folder, tablesDir / known->Folder, ec))
 							continue; // the same table a second time, see AdoptOldImports
 					tables.push_back(t);
 				}
