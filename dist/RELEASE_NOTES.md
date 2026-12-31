@@ -6,9 +6,24 @@
 
 **Game data is not included.** Copy your original game folders into `Put game files here` and start `FullTiltPinball.exe`: tables are found and sorted automatically.
 
-**New in 0.18.5: a new steel ball, and new table files always replace the old ones**
+**New in 0.19.1: fifteen balls**
+- Options > Ball, for every table: steel, softer and satin steel, two like Full Tilt's, gold, copper, eight ball, moon, lava, disco
+  ball, crystal, beach ball, plasma and an eyeball. The standard ball of converted tables is polished steel with a dark upper
+  half; Full Tilt's and Space Cadet's tables keep their own as the standard one.
+
+**New in 0.19.0: Godzilla (Sega, 1998)**
+- Converted from its Visual Pinball table and run by the machine's own program: its display, sound, lamps and rules, one to
+  four players. The ramp to the flying saucer's spiral, the tower with its bridge, the hole that keeps the ball for two
+  seconds, three captive balls that run round the tower, the small third flipper. The table's files (picture, sounds, the
+  machine's ROM) are not included. Not yet played through by a person; the multiballs have not been seen in the tests.
+- The dot matrix displays of all converted tables: the outermost dots were cut by the frame.
+- For developers: wire ramps are drawn as wires; tables without a plunger; loose captive balls (`vpx/WIRING.md`).
+
+**New in 0.18.5: a new steel ball, a ball that lies still, and new table files always replace the old ones**
+- Converted tables: a ball held on a raised flipper lies still instead of trembling, and is no longer sent back to the plunger as
+  "stuck". Slow touches hardly bounce now, and a bounce no longer gives the ball extra way.
 - Converted tables: the standard ball is polished steel with two lamps in it, in the manner of Marble Drop's steel marble. Full
-  Tilt's and Space Cadet's tables keep their own ball.
+  Tilt's and Space Cadet's tables keep their own ball. Options > Ball has one like Full Tilt's as well.
 - The newest conversion of a table now always wins, whatever its file date and wherever older copies still lie; a table's zip may
   also be put straight into the tables folder. A card with older files says so.
 

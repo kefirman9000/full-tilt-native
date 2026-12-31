@@ -1,8 +1,10 @@
 #pragma once
 
+#include <cstdint>
 #include <vector>
 
 class TBall;
+struct gdrv_bitmap8;
 class TFlipper;
 class TPinballTable;
 class TPinballComponent;
@@ -49,5 +51,7 @@ namespace vpx_rules
 	// rolling, and snd_fliphit, the ball against a flipper's rubber. Tables without these sounds stay silent there
 	void Frame(float seconds);
 	void FlipperHit(TBall* ball, float speed);
+	// A machine's dot matrix display, 128 x 32 dots of 0..3, into its picture
+	void PaintDots(gdrv_bitmap8* bmp, const uint8_t* dots);
 	constexpr float VpSpeed = 0.012f * 100.0f; // the engine's speed for one Visual Pinball unit per 10 ms
 }

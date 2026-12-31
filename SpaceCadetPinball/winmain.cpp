@@ -4,6 +4,7 @@
 #include "table_guide.h"
 #include "winmain.h"
 #include "marble_balls.h"
+#include "steel_ball.h"
 #include "TBall.h"
 #include "TPinballTable.h"
 #include "ft_log.h"
@@ -899,10 +900,10 @@ void winmain::RenderUi()
 							ball->SetStyle(style);
 					};
 					auto styles = TBall::AvailableStyles();
-					if (ImGui::MenuItem("Standard", nullptr, Options.BallStyle.V.empty() ||
+					if (ImGui::MenuItem(pb::VpxTable ? "Standard (steel)" : "Standard", nullptr, Options.BallStyle.V.empty() ||
 						std::find(styles.begin(), styles.end(), Options.BallStyle.V) == styles.end()))
 						pick("");
-					bool tableBalls = false, marbleSeparator = false;
+					bool marbleSeparator = false, drawnSeparator = false;
 					for (auto& style : styles)
 					{
 						std::string label;
@@ -915,9 +916,17 @@ void winmain::RenderUi()
 							}
 							label = marbles::Label(style);
 						}
+						else if (steel_ball::Label(style))
+						{
+							if (!drawnSeparator)
+							{
+								ImGui::Separator();
+								drawnSeparator = true;
+							}
+							label = steel_ball::Label(style);
+						}
 						else
 						{
-							tableBalls = true;
 							label = style == "smiley_alt" ? "smiley" : style;
 							std::replace(label.begin(), label.end(), '_', ' ');
 							if (!label.empty())
@@ -926,8 +935,6 @@ void winmain::RenderUi()
 						if (ImGui::MenuItem(label.c_str(), nullptr, Options.BallStyle.V == style))
 							pick(style);
 					}
-					if (!tableBalls)
-						ImGui::TextDisabled("This table has no other balls");
 					if (!marbleSeparator)
 					{
 						ImGui::Separator();

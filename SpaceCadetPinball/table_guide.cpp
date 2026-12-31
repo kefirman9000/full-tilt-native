@@ -156,6 +156,16 @@ namespace
 			false
 		},
 		{
+			"GODZILLA.DAT", "Godzilla",
+			"Godzilla (Sega, 1998), run by the machine's own program: one to four players, three balls each. The plunger key "
+			"launches the ball; the ramp is the skill shot. Hit the captive balls on both sides of the tower: they run round it "
+			"and light the Sonar Multiball. The targets T-A-X-I on the right are worth a million when complete, combos light the "
+			"Helicopter Multiball, and the left lane spins the Super Spinner. The ramp leads over the spiral to the left flipper; "
+			"the tower's door sends the ball down the wire ramp to the right one. The small flipper on the left works with the "
+			"left button. The display says what to shoot.",
+			false
+		},
+		{
 			"SIMPSONS.DAT", "The Simpsons Pinball Party",
 			"The Simpsons Pinball Party (Stern, 2003), run by the machine's own program: one to four players, three balls "
 			"each. The left ramp, and the garage once a hit has opened its door, lead to the living room on the upper "

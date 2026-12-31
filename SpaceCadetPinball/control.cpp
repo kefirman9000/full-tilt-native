@@ -28,6 +28,7 @@
 #include "TTripwire.h"
 #include "TDrain.h"
 #include "TFlipper.h"
+#include "TFlipperEdge.h"
 #include "TGate.h"
 #include "THole.h"
 #include "TKickback.h"
@@ -1152,6 +1153,15 @@ void control::UnstuckBall(TBall& ball, int dt)
 		                                 static_cast<TCollisionComponent*>(TableG->FlipperR)})
 			if (cmp && CheckBallInControlBounds(ball, *cmp))
 				return;
+		// Nor is one that the player holds on a raised flipper, any of them
+		if (pb::VpxTable)
+			for (auto flipper : TableG->FlipperList)
+			{
+				auto edge = flipper->FlipperEdge;
+				if (edge->CurrentAngle != 0 && ball.Position.X < edge->XMax && ball.Position.X > edge->XMin &&
+					ball.Position.Y < edge->YMax && ball.Position.Y > edge->YMin)
+					return;
+			}
 		// A ball waiting at the plunger is not stuck. Only its own spot counts: Alien Daze's angled ray gun has a
 		// big control area, and a weak launch could leave the ball wedged in it (against aim_wall and s_onew01)
 		// where nothing ever moved it again.
@@ -1189,7 +1199,10 @@ void control::UnstuckBall(TBall& ball, int dt)
 		{
 			// "Up the table" is -Y in Space Cadet-style tables and +Y in FT2 full-screen tables
 			vector3 throwDir{0.0f, pb::FT2FullScreen ? 1.0f : -1.0f, 0.0f};
-			ball.throw_ball(&throwDir, 90.0f, pb::FT2FullScreen ? ball.Radius * 3.0f : 1.0f, 0.0f);
+			// Converted tables: harder every time, or it only hops on the spot (on the flat top of a post, say)
+			auto speed = pb::VpxTable ? ball.Radius * 4.0f * std::min(ball.StuckCounter + 1, 8) :
+				pb::FT2FullScreen ? ball.Radius * 3.0f : 1.0f;
+			ball.throw_ball(&throwDir, 90.0f, speed, 0.0f);
 		}
 		else
 		{
