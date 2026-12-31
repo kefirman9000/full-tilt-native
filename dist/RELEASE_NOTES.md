@@ -15,6 +15,11 @@
 - Any other .vpx can be converted too; it plays with simple rules until its own rules or its machine are supported.
 - The converter (about 30 MB) is fetched once, when the first table is added. Your tables and ROM sets are never sent anywhere.
 
+**New in 0.19.1: fifteen balls**
+- Options > Ball, for every table: steel, softer and satin steel, two like Full Tilt's, gold, copper, eight ball, moon, lava, disco
+  ball, crystal, beach ball, plasma and an eyeball. The standard ball of converted tables is polished steel with a dark upper
+  half; Full Tilt's and Space Cadet's tables keep their own as the standard one.
+
 **New in 0.19.0: Godzilla (Sega, 1998)**
 - Converted from its Visual Pinball table and run by the machine's own program: its display, sound, lamps and rules, one to
   four players. The ramp to the flying saucer's spiral, the tower with its bridge, the hole that keeps the ball for two

@@ -89,13 +89,9 @@ class Builder(TableBuilder):
         self.base = frame
 
     def panel(self, color):
-        """right of the table: where the art goes the playfield's middle, in its own colours (the file has no backglass)"""
-        field = scenery.brighter(scenery.playfield(self.table))
-        h, across = field.shape[:2]
-        x0, x1 = 268 / self.table.width, 698 / self.table.width
-        tall = (x1 - x0) * self.table.width / 1.25 / self.table.height
-        middle = 1240 / self.table.height
-        self.classic_panel(color, field[int((middle - tall / 2) * h):int((middle + tall / 2) * h), int(x0 * across):int(x1 * across)], 1.25)
+        """right of the table: the file has no backglass; the nearest to it is the card with the family and the logo"""
+        art = self.table.image('price card6')
+        self.classic_panel(color, art, art.shape[1] / art.shape[0])
 
     def bulb(self, color, x, y, z, reach, tint, strength):
         """a light in the air: a soft round glow"""
